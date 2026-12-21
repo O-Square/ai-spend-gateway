@@ -1,0 +1,58 @@
+# Local development only: every password in this file is a throwaway demo value.
+name: ai-spend-gateway
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: gateway
+      POSTGRES_DB: gateway
+    ports:
+      - '5432:5432'
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/18/docker,
+      # so the volume mounts one level up from the old .../data path.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U gateway -d gateway']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: applies migrations, then exits. The gateway waits for it.
+  migrate:
+    build: .
+    image: ai-spend-gateway:local
+    command: ['node', 'dist/migrate.js']
+    environment:
+      DATABASE_URL: postgres://gateway:gateway@postgres:5432/gateway
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gateway:
+    build: .
+    image: ai-spend-gateway:local
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://gateway:gateway@postgres:5432/gateway
+      # Real providers are optional: set any of these in your shell or a .env
+      # file and add their models to config/gateway.json.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+    volumes:
+      # Edit the policy and prices without rebuilding: restart the gateway.
+      - ./config:/app/config:ro
+    ports:
+      - '3000:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:

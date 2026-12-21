@@ -1,0 +1,12 @@
+{
+  "name": "ai-spend-gateway-sample-app",
+  "private": true,
+  "type": "module",
+  "description": "An ordinary OpenAI SDK app. Pointing it at the gateway takes a base URL, a key and three headers.",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "openai": "^6.0.0"
+  }
+}

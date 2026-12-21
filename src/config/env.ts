@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+// Docker Compose passes unset variables as empty strings: treat those as unset.
+const optionalUrl = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.url().optional(),
+);
+
 const optionalSecret = z
   .string()
   .optional()
@@ -19,11 +25,13 @@ export const envSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'log', 'debug', 'verbose'])
     .default('log'),
 
-  DATABASE_URL: z.url({
-    protocol: /^postgres(ql)?$/,
-    error: (issue) =>
-      issue.input === undefined ? 'is required' : 'must be a postgres:// URL',
-  }),
+  // postgres://... in production. pglite://memory (or pglite://./.data) runs
+  // Postgres inside the gateway process, for trying it without Docker.
+  DATABASE_URL: z
+    .string({ error: 'is required' })
+    .regex(/^(postgres(ql)?:\/\/.+|pglite:\/\/.*)$/, {
+      error: 'must be a postgres:// URL, or pglite://memory for local trials',
+    }),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
 
   // The policy file: tenants, models, routing, budgets. See docs/configuration.md.
@@ -38,7 +46,7 @@ export const envSchema = z.object({
 
   // Budget alerts are POSTed here as JSON with a `text` field (Slack- and
   // Teams-compatible). Unset: alerts only go to the log.
-  ALERT_WEBHOOK_URL: z.url().optional(),
+  ALERT_WEBHOOK_URL: optionalUrl,
 
   OPENAI_API_KEY: optionalSecret,
   OPENAI_BASE_URL: z.url().default('https://api.openai.com/v1'),
@@ -46,7 +54,7 @@ export const envSchema = z.object({
   ANTHROPIC_BASE_URL: z.url().default('https://api.anthropic.com/v1'),
   // Azure OpenAI's v1 API: https://<resource>.openai.azure.com/openai/v1
   AZURE_OPENAI_API_KEY: optionalSecret,
-  AZURE_OPENAI_BASE_URL: z.url().optional(),
+  AZURE_OPENAI_BASE_URL: optionalUrl,
   MISTRAL_API_KEY: optionalSecret,
   MISTRAL_BASE_URL: z.url().default('https://api.mistral.ai/v1'),
 });

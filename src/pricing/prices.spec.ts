@@ -55,3 +55,14 @@ describe('the price table', () => {
     expect(unpricedModels(shipped(), config)).toEqual([]);
   });
 });
+
+describe('the real-providers example config', () => {
+  it('is valid and every model in it has a price', () => {
+    const config = parseGatewayConfig(
+      JSON.parse(
+        readFileSync('config/gateway.real-providers.example.json', 'utf8'),
+      ),
+    );
+    expect(unpricedModels(shipped(), config)).toEqual([]);
+  });
+});

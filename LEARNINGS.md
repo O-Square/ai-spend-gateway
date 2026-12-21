@@ -84,4 +84,13 @@ A few lines per step: what you expected, what actually happened, what you would 
 
 ## Step 8: Monthly report
 
+- Finance doesn't want a dashboard, it wants five numbers and the option to check them. The report is those sections: spend per team against its budget, cost per task (per feature, successful calls only), cost per task type, models ranked by cost, and how often caps, fallbacks and masking kicked in.
+- Everything comes from the ledger, never from the budget counters. The counters exist to make one check per call cheap; the report can afford the `GROUP BY`, and it stays right even if a counter drifted.
+- Cost per task counts successful calls only. Including refused calls (cost zero) made every feature look cheaper than it is.
+- The report recomputes the month from the token counts with today's price table and shows the difference. When a provider changes prices mid-month, or an invoice disagrees, this is the number to look at. It is the reason step 3 stored tokens next to costs.
+- Postgres returns `sum()` of a bigint as a numeric, which the drivers hand over as a string. `sql<number>\`coalesce(sum(...), 0)\`.mapWith(Number)` turns it back into a number, and the zero for empty months comes for free.
+- My first seed data for the test tripped the budget: the second call's worst-case reservation (4,096 output tokens at $20/M) pushed a $0.10 budget past 100%, and it ran downgraded on the mid model. The report caught it immediately: support's spend was a quarter short. Correct behaviour, wrong test setup.
+- One report, three formats: JSON for tools, CSV for the spreadsheet finance already has, plain text for an email. The CLI reads the database directly with the same config and price files, so the report works when the gateway itself is down.
+- "Matches the providers' usage pages within 2%" can only be checked against real traffic. The ledger's per-model token totals are the numbers to hold next to each provider's usage page; `tokens_estimated` counts how many calls carry estimates.
+
 ## Step 9: Quality check before a model switch

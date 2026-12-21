@@ -51,6 +51,14 @@ A few lines per step: what you expected, what actually happened, what you would 
 
 ## Step 5: Routing by task type
 
+- The routing rules fit in one pure function: request and config in, an ordered list of models out. No Nest, no database, eleven unit tests. Keeping policy out of the request path's plumbing is what makes it reviewable.
+- "Policy as configuration" means the person who decides that ticket tagging runs on the small model changes one line in `config/gateway.json`. No app changes, no release.
+- The app knows what it is asking for. I considered guessing the task from the prompt and dropped it: a cost decision in a black box, with a model call of its own.
+- An explicitly named model is never overridden. An app that pins `fake-large` for a reason keeps it; routing only acts on `auto`.
+- Routing returns a *list*, not a model. The first entry is the primary, the rest are the fallback chain, which step 6 needs anyway. One concept instead of two.
+- The budget step's "downgrade" fit routing better than budgets. Budgets now only decide *whether* to downgrade; routing decides *to what*: the next task down for `auto` work (the blog's `pickModel`), `downgradeTo` for named models.
+- `auto` is reserved: the config refuses a model called `auto`, so a catalog entry can't shadow routing.
+
 ## Step 6: Fallback, retries and a circuit breaker
 
 ## Step 7: Masking personal data

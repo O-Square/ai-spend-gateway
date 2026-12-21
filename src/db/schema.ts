@@ -65,6 +65,8 @@ export const usageEvents = pgTable(
 
     // True when a budget cap sent this call to a cheaper model.
     downgraded: boolean('downgraded').notNull().default(false),
+    // The kind of work, for calls routed by task (model "auto").
+    task: text('task', { enum: ['simple', 'standard', 'hard'] }),
   },
   (t) => [
     // Reports read one tenant's month at a time.

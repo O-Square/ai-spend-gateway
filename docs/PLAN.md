@@ -1,6 +1,6 @@
 # Plan: ai-spend-gateway
 
-**Current step:** 5. Routing by task type
+**Current step:** 6. Fallback, retries and a circuit breaker
 
 Playbook repo 10 · Phase 2 · Main thing you learn: running AI traffic with cost, limits and routing under control
 

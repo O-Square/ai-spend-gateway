@@ -45,6 +45,15 @@ export function baseConfig(): GatewayConfig {
       'fake-mid': { provider: 'fake', downgradeTo: 'fake-small' },
       'fake-large': { provider: 'fake', downgradeTo: 'fake-mid' },
       'backup-large': { provider: 'fake-backup', upstreamModel: 'fake-large' },
+      'backup-mid': { provider: 'fake-backup', upstreamModel: 'fake-mid' },
+    },
+    routing: {
+      tasks: {
+        simple: ['fake-small'],
+        standard: ['fake-mid', 'backup-mid'],
+        hard: ['fake-large', 'backup-large'],
+      },
+      taskByFeature: { 'ticket-tags': 'simple' },
     },
   });
 }

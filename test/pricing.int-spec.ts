@@ -71,7 +71,7 @@ describe('cost per call', () => {
 describe('boot checks', () => {
   it('refuses to start with a model the price table does not know', async () => {
     const config = baseConfig();
-    config.models['mystery'] = { provider: 'fake' };
+    config.models['mystery'] = { provider: 'fake', fallbacks: [] };
     await expect(startTestApp({ config })).rejects.toThrow(
       InvalidGatewayConfigError,
     );

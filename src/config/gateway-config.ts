@@ -38,6 +38,32 @@ const modelSchema = z.strictObject({
   // The cheaper model a team falls back to at its budget cap. Absent on the
   // cheapest model of a family.
   downgradeTo: z.string().min(1).optional(),
+  // Models to try, in order, when this one fails (step 6). Used when an app
+  // names this model explicitly; `auto` calls use the task's list instead.
+  fallbacks: z.array(z.string().min(1)).default([]),
+});
+
+export const TASKS = ['simple', 'standard', 'hard'] as const;
+export type Task = (typeof TASKS)[number];
+
+/**
+ * Policy as configuration: which models serve which kind of work. An app
+ * sends `model: "auto"` and says what kind of task it is; the gateway picks.
+ * Moving "simple" work to a cheaper model is a one-line change here, not a
+ * code change in every app.
+ */
+const routingSchema = z.strictObject({
+  // Each task's models, best first. The first is the primary; the rest are
+  // tried in order when it fails.
+  tasks: z.strictObject({
+    simple: z.array(z.string().min(1)).min(1),
+    standard: z.array(z.string().min(1)).min(1),
+    hard: z.array(z.string().min(1)).min(1),
+  }),
+  // The task for `auto` calls that don't send X-Gateway-Task.
+  defaultTask: z.enum(TASKS).default('standard'),
+  // A feature's usual task, so apps don't have to send the header.
+  taskByFeature: z.record(z.string().min(1), z.enum(TASKS)).default({}),
 });
 
 const budgetSchema = z.strictObject({
@@ -93,12 +119,14 @@ export const gatewayConfigSchema = z.strictObject({
   // The model allowlist. A model that is not here can't be called, whatever
   // the app asks for.
   models: z.record(z.string().min(1), modelSchema),
+  routing: routingSchema.optional(),
 });
 
 export type GatewayConfig = z.infer<typeof gatewayConfigSchema>;
 export type TenantConfig = GatewayConfig['tenants'][string];
 export type ModelConfig = GatewayConfig['models'][string];
 export type BudgetConfig = TenantConfig['budgets'][number];
+export type RoutingConfig = z.infer<typeof routingSchema>;
 
 export class InvalidGatewayConfigError extends Error {
   override name = 'InvalidGatewayConfigError';
@@ -127,11 +155,31 @@ export function parseGatewayConfig(raw: unknown): GatewayConfig {
 
 function crossCheck(config: GatewayConfig): string[] {
   const problems: string[] = [];
+  const known = (model: string) => model in config.models;
+  if (known('auto')) {
+    problems.push("models.auto: 'auto' is reserved for routing by task");
+  }
   for (const [name, model] of Object.entries(config.models)) {
-    if (model.downgradeTo && !config.models[model.downgradeTo]) {
+    if (model.downgradeTo && !known(model.downgradeTo)) {
       problems.push(
         `models.${name}.downgradeTo: '${model.downgradeTo}' is not in the catalog`,
       );
+    }
+    for (const fallback of model.fallbacks) {
+      if (!known(fallback)) {
+        problems.push(
+          `models.${name}.fallbacks: '${fallback}' is not in the catalog`,
+        );
+      }
+    }
+  }
+  for (const [task, models] of Object.entries(config.routing?.tasks ?? {})) {
+    for (const model of models) {
+      if (!known(model)) {
+        problems.push(
+          `routing.tasks.${task}: '${model}' is not in the catalog`,
+        );
+      }
     }
   }
   for (const [tenant, { budgets, teams }] of Object.entries(config.tenants)) {

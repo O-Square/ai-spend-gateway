@@ -15,9 +15,8 @@ export interface Reservation {
 }
 
 export interface BudgetCheck {
+  /** allow, downgrade (routing picks the cheaper model) or reject. */
   action: BudgetAction;
-  /** The model to call: the requested one, or the cheaper one at the cap. */
-  model: string;
   reservation: Reservation;
   /** For a refusal: which budget said no. */
   blockedBy?: string;
@@ -77,7 +76,7 @@ export class BudgetService {
     const budgets = this.budgetsFor(input.tenantId, input.tags);
     const none: Reservation = { holds: [], estimateNanos: 0 };
     if (budgets.length === 0) {
-      return { action: 'allow', model: input.model, reservation: none };
+      return { action: 'allow', reservation: none };
     }
 
     // Worst case: every output token the request may produce.
@@ -108,16 +107,11 @@ export class BudgetService {
       await this.settle(reservation, 0);
       return {
         action,
-        model: input.model,
         reservation: none,
         blockedBy: decisions.find((d) => d.action === 'reject')?.scope,
       };
     }
-    const model =
-      action === 'downgrade'
-        ? (this.config.models[input.model]?.downgradeTo ?? input.model)
-        : input.model;
-    return { action, model, reservation };
+    return { action, reservation };
   }
 
   /**

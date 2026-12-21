@@ -15,6 +15,7 @@ import type { PriceTable } from './pricing/prices.js';
 import { PricingModule } from './pricing/pricing.module.js';
 import type { ProviderRegistry } from './providers/provider-registry.js';
 import { ProvidersModule } from './providers/providers.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { ResilienceModule } from './resilience/resilience.module.js';
 
 export interface AppOptions {
@@ -47,6 +48,7 @@ export class AppModule {
         BudgetsModule,
         ResilienceModule,
         GatewayModule,
+        ReportsModule,
       ],
       controllers: [HealthController],
       providers: [

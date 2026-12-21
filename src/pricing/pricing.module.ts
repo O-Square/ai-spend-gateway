@@ -12,7 +12,7 @@ export class PricingModule {
         { provide: PRICE_TABLE, useValue: structuredClone(table) },
         PricingService,
       ],
-      exports: [PricingService],
+      exports: [PricingService, PRICE_TABLE],
     };
   }
 }

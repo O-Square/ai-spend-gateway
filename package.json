@@ -23,7 +23,8 @@
     "test:cov": "vitest run --coverage",
     "test:watch": "vitest --project unit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "nest build && node --env-file-if-exists=.env dist/migrate.js"
+    "db:migrate": "nest build && node --env-file-if-exists=.env dist/migrate.js",
+    "report": "node --env-file-if-exists=.env dist/cli/report.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.3",

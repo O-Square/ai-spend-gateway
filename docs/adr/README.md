@@ -25,3 +25,5 @@ What gets easier, what gets harder, what to watch.
 - [0001. Start from the nestjs-production-starter toolchain](0001-start-from-the-starter-toolchain.md)
 - [0002. Gateway keys per tenant, stored as hashes in the policy file](0002-gateway-keys-per-tenant.md)
 - [0003. Raw HTTP adapters instead of provider SDKs](0003-raw-http-adapters-instead-of-provider-sdks.md)
+- [0004. Drizzle on Postgres, with PGlite in tests](0004-drizzle-with-pglite-in-tests.md)
+- [0005. An append-only usage ledger without prompt text](0005-an-append-only-usage-ledger.md)

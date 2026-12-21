@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   ACME_KEY,
+  SUPPORT_TAGS,
   sseEvents,
   startTestApp,
   streamedText,
@@ -22,6 +23,7 @@ describe('POST /v1/chat/completions', () => {
     t.http
       .post('/v1/chat/completions')
       .set('Authorization', `Bearer ${key}`)
+      .set(SUPPORT_TAGS)
       .send(body);
 
   const hello = {

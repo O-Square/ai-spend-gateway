@@ -2,7 +2,18 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { PGlite } from '@electric-sql/pglite';
+import { asc } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
 import request from 'supertest';
+import type { Database } from '../../src/db/database.js';
+import { MIGRATIONS_FOLDER } from '../../src/db/database.js';
+import {
+  schema,
+  type UsageEventRow,
+  usageEvents,
+} from '../../src/db/schema.js';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { parseEnv } from '../../src/config/env.js';
@@ -21,8 +32,11 @@ export const GLOBEX_KEY = 'sk-gw-test-globex';
 export function baseConfig(): GatewayConfig {
   return parseGatewayConfig({
     tenants: {
-      acme: { apiKeySha256: [hashApiKey(ACME_KEY)] },
-      globex: { apiKeySha256: [hashApiKey(GLOBEX_KEY)] },
+      acme: {
+        apiKeySha256: [hashApiKey(ACME_KEY)],
+        teams: ['support', 'marketing', 'ops'],
+      },
+      globex: { apiKeySha256: [hashApiKey(GLOBEX_KEY)], requiredTags: [] },
     },
     models: {
       'fake-small': { provider: 'fake' },
@@ -33,8 +47,22 @@ export function baseConfig(): GatewayConfig {
   });
 }
 
+/** A fresh, migrated Postgres in this process. No Docker. */
+export async function testDatabase(): Promise<{
+  db: Database;
+  client: PGlite;
+}> {
+  const client = new PGlite();
+  const db = drizzle(client, { schema });
+  await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+  return { db: db as unknown as Database, client };
+}
+
 export interface TestApp {
   app: INestApplication;
+  db: Database;
+  /** Every ledger row, oldest first. */
+  ledger(): Promise<UsageEventRow[]>;
   http: ReturnType<typeof request>;
   fake: FakeProvider;
   backup: FakeProvider;
@@ -51,8 +79,11 @@ export async function startTestApp(
   const env = parseEnv({
     NODE_ENV: 'test',
     PROVIDER_TIMEOUT_MS: '2000',
+    // Not used: tests hand the app an in-process database.
+    DATABASE_URL: 'postgres://unused@localhost/unused',
     ...options.env,
   });
+  const { db, client } = await testDatabase();
   const fake = new FakeProvider('fake');
   const backup = new FakeProvider('fake-backup');
   const providers = new ProviderRegistry([fake, backup]);
@@ -61,19 +92,36 @@ export async function startTestApp(
       env,
       config: options.config ?? baseConfig(),
       providers,
+      db,
     }),
-    { logger: false, bodyParser: false },
+    {
+      logger: process.env.TEST_LOGS ? undefined : false,
+      bodyParser: false,
+      abortOnError: false,
+    },
   );
   configureApp(app, env);
   await app.init();
   return {
     app,
+    db,
+    ledger: () =>
+      db.select().from(usageEvents).orderBy(asc(usageEvents.createdAt)),
     http: request(app.getHttpServer()),
     fake,
     backup,
-    close: () => app.close(),
+    close: async () => {
+      await app.close();
+      await client.close();
+    },
   };
 }
+
+/** The tags most tests send. */
+export const SUPPORT_TAGS = {
+  'X-Gateway-Team': 'support',
+  'X-Gateway-Feature': 'reply-drafts',
+};
 
 /** Parses an SSE body into its data payloads, '[DONE]' included as a string. */
 export function sseEvents(body: string): unknown[] {

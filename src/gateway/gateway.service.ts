@@ -4,7 +4,10 @@ import { applyLimits } from '../budgets/limits.js';
 import { InjectEnv, InjectGatewayConfig } from '../config/config.module.js';
 import type { Env } from '../config/env.js';
 import type { GatewayConfig } from '../config/gateway-config.js';
+import { ContentLogService } from '../ledger/content-log.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
+import { maskRequest, restoreCompletion } from '../masking/mask-request.js';
+import { Masker } from '../masking/masker.js';
 import type {
   ChatCompletion,
   ChatCompletionChunk,
@@ -43,8 +46,10 @@ interface PreparedCall {
   record: CallRecord;
   /** Where routing sent it: the primary and its fallbacks. */
   route: Route;
-  /** The request as it will leave: limits applied. */
+  /** The request as it will leave: limits applied, personal data masked. */
   request: ChatRequest;
+  /** Holds this request's placeholder mapping, to restore the answer. */
+  masker: Masker;
   reservation: Reservation;
   /** Headers that tell the app what the gateway did. */
   headers: Record<string, string>;
@@ -84,6 +89,7 @@ export class GatewayService {
     @Inject(PricingService) private readonly pricing: PricingService,
     @Inject(BudgetService) private readonly budgets: BudgetService,
     @Inject(ResilienceService) private readonly resilience: ResilienceService,
+    @Inject(ContentLogService) private readonly contentLog: ContentLogService,
   ) {}
 
   async complete(
@@ -111,8 +117,15 @@ export class GatewayService {
         httpStatus: 200,
         usage,
       });
+      await this.logContent(
+        call,
+        completion.choices[0]?.message.content ?? null,
+      );
       return {
-        completion: { ...completion, model: target.model },
+        completion: restoreCompletion(
+          { ...completion, model: target.model },
+          call.masker,
+        ),
         costNanos: row?.costNanos ?? null,
         headers: call.headers,
       };
@@ -155,17 +168,35 @@ export class GatewayService {
     out.open(call.headers);
     let usage: Usage | undefined;
     let outputText = '';
+    // Placeholders can arrive split across chunks; the restorer holds back
+    // a possible half placeholder until the next chunk settles it.
+    const restorer =
+      call.masker.count > 0 ? call.masker.streamRestorer() : null;
     try {
       for await (const part of parts) {
         if (part.kind === 'chunk') {
-          outputText += part.chunk.choices[0]?.delta.content ?? '';
-          await out.send({ ...part.chunk, model });
+          const choice = part.chunk.choices[0];
+          const content = choice?.delta.content ?? '';
+          outputText += content;
+          if (restorer && choice?.finish_reason) {
+            const rest = restorer.flush();
+            if (rest)
+              await out.send(withContent(part.chunk, model, rest, null));
+          }
+          await out.send(
+            restorer && content
+              ? withContent(part.chunk, model, restorer.push(content))
+              : { ...part.chunk, model },
+          );
         } else {
           usage = part.usage;
           if (includeUsage) await out.send(usageChunk(model, usage));
         }
       }
+      const rest = restorer?.flush();
+      if (rest) await out.send(contentOnlyChunk(model, rest));
       out.done();
+      await this.logContent(call, outputText);
       // Some providers don't report usage in streams: estimate, and say so.
       await this.end(call, {
         status: 'ok',
@@ -305,10 +336,12 @@ export class GatewayService {
         feature: ctx.tags.feature,
       });
       const tenant = this.config.tenants[ctx.tenantId]!;
-      const { request, maxOutputTokens, inputTokens } = applyLimits(
-        original,
-        tenant.limits,
-      );
+      const limited = applyLimits(original, tenant.limits);
+      const { maxOutputTokens, inputTokens } = limited;
+      // Personal data out, placeholders in, before anything leaves.
+      const masker = new Masker(tenant.masking);
+      const request = maskRequest(limited.request, masker);
+      record.maskedEntities = masker.count;
 
       const budget = await this.budgets.check({
         tenantId: ctx.tenantId,
@@ -343,6 +376,7 @@ export class GatewayService {
         record,
         route: where,
         request,
+        masker,
         reservation: budget.reservation,
         headers,
       };
@@ -351,6 +385,16 @@ export class GatewayService {
       await this.write(record, failure(refusal, ctx.signal));
       throw refusal;
     }
+  }
+
+  /** Stores the masked prompt and answer, for tenants that opted in. */
+  private async logContent(call: PreparedCall, answer: string | null) {
+    await this.contentLog.record({
+      tenantId: call.ctx.tenantId,
+      requestId: call.ctx.requestId,
+      messages: call.request.messages,
+      answer,
+    });
   }
 
   /** Settles the budget and writes the ledger row. */
@@ -390,6 +434,40 @@ function providerUnavailable(model: string): GatewayError {
     `The provider for '${model}' is not configured`,
     'provider_unavailable',
   );
+}
+
+/** A copy of a chunk with its content replaced (restored). */
+function withContent(
+  chunk: ChatCompletionChunk,
+  model: string,
+  content: string,
+  finish?: null,
+): ChatCompletionChunk {
+  const [first, ...rest] = chunk.choices;
+  return {
+    ...chunk,
+    model,
+    choices: first
+      ? [
+          {
+            ...first,
+            delta: { ...first.delta, content },
+            ...(finish === null ? { finish_reason: null } : {}),
+          },
+          ...rest,
+        ]
+      : [],
+  };
+}
+
+function contentOnlyChunk(model: string, content: string): ChatCompletionChunk {
+  return {
+    id: 'restore',
+    object: 'chat.completion.chunk',
+    created: Math.floor(Date.now() / 1000),
+    model,
+    choices: [{ index: 0, delta: { content }, finish_reason: null }],
+  };
 }
 
 function estimate(request: ChatRequest, outputText: string): Usage {

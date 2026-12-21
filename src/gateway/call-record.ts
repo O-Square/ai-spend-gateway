@@ -25,6 +25,8 @@ export class CallRecord {
   attempts = 0;
   /** True when a model after the primary answered. */
   fallback = false;
+  /** Distinct personal values masked before the call left. */
+  maskedEntities = 0;
 
   constructor(
     readonly requestId: string,
@@ -79,6 +81,7 @@ export class CallRecord {
       task: this.task,
       attempts: this.attempts,
       fallback: this.fallback,
+      maskedEntities: this.maskedEntities,
     };
   }
 }

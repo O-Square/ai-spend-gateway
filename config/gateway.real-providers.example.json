@@ -1,0 +1,100 @@
+{
+  "tenants": {
+    "acme": {
+      "description": "Replace the hash with your own key's (scripts/new-key.mjs). This one is the demo key sk-gw-demo-acme.",
+      "apiKeySha256": [
+        "3a63c8009d4dc1d1164dcbfce90c219faf13b98601e6475972e4ddb4291e6b7f"
+      ],
+      "teams": ["support", "marketing", "ops", "engineering"],
+      "requiredTags": ["team", "feature"],
+      "limits": { "maxOutputTokens": 4000, "maxInputTokens": 100000 },
+      "masking": ["email", "phone", "iban", "person"],
+      "contentLogging": { "enabled": false, "retentionDays": 30 },
+      "budgets": [
+        {
+          "scope": { "team": "support" },
+          "monthlyUsd": 1500,
+          "onCap": "downgrade",
+          "owner": "head-of-support"
+        },
+        {
+          "scope": { "team": "marketing" },
+          "monthlyUsd": 400,
+          "onCap": "reject",
+          "owner": "marketing-lead"
+        },
+        {
+          "scope": { "team": "engineering" },
+          "monthlyUsd": 2500,
+          "alertAt": 0.7,
+          "owner": "cto"
+        },
+        {
+          "scope": { "feature": "reply-drafts" },
+          "monthlyUsd": 900,
+          "owner": "product-lead"
+        }
+      ]
+    }
+  },
+  "models": {
+    "gpt-6-luna": { "provider": "openai", "fallbacks": ["claude-haiku-5-5"] },
+    "gpt-6.1-terra": {
+      "provider": "openai",
+      "downgradeTo": "gpt-6-luna",
+      "fallbacks": ["claude-sonnet-5-5"]
+    },
+    "gpt-6.2-sol": {
+      "provider": "openai",
+      "downgradeTo": "gpt-6.1-terra",
+      "fallbacks": ["claude-opus-5-5"]
+    },
+    "claude-haiku-5-5": {
+      "provider": "anthropic",
+      "fallbacks": ["gpt-6-luna"]
+    },
+    "claude-sonnet-5-5": {
+      "provider": "anthropic",
+      "downgradeTo": "claude-haiku-5-5",
+      "fallbacks": ["gpt-6.1-terra"]
+    },
+    "claude-opus-5-5": {
+      "provider": "anthropic",
+      "downgradeTo": "claude-sonnet-5-5",
+      "fallbacks": ["gpt-6.2-sol"]
+    },
+    "mistral-small-latest": { "provider": "mistral" },
+    "mistral-large-latest": {
+      "provider": "mistral",
+      "downgradeTo": "mistral-small-latest"
+    },
+    "support-bot-eu": {
+      "provider": "azure",
+      "upstreamModel": "support-bot-prod",
+      "priceAs": "gpt-6.1-terra",
+      "downgradeTo": "gpt-6-luna"
+    }
+  },
+  "routing": {
+    "defaultTask": "standard",
+    "tasks": {
+      "simple": ["gpt-6-luna", "claude-haiku-5-5", "mistral-small-latest"],
+      "standard": ["claude-sonnet-5-5", "gpt-6.1-terra"],
+      "hard": ["claude-opus-5-5", "gpt-6.2-sol"]
+    },
+    "taskByFeature": {
+      "ticket-tags": "simple",
+      "invoice-fields": "simple",
+      "reply-drafts": "standard",
+      "contract-review": "hard"
+    }
+  },
+  "resilience": {
+    "maxRetries": 2,
+    "baseDelayMs": 250,
+    "maxDelayMs": 4000,
+    "maxRetryAfterMs": 10000,
+    "retryBudget": { "ratio": 0.2, "maxTokens": 10 },
+    "breaker": { "failureThreshold": 5, "openMs": 30000 }
+  }
+}

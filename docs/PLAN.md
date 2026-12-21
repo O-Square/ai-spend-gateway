@@ -50,10 +50,10 @@ Copied from the OSquare Repo Playbook. When you start a new step, update **Curre
 
 ## Done when
 
-- [ ] A sample app sends tagged requests through the gateway and nothing else changes in the app.
-- [ ] The monthly report matches the providers' own usage pages within 2%.
-- [ ] A team at its cap falls back to a smaller model instead of failing.
-- [ ] The pass bar from step 9 decides one real model switch.
+- [x] A sample app sends tagged requests through the gateway and nothing else changes in the app ([examples/sample-app](../examples/sample-app/index.mjs): the official OpenAI SDK, with only the base URL, key and default headers changed).
+- [ ] The monthly report matches the providers' own usage pages within 2%. Needs a month of real traffic: compare the report's per-model token totals with each provider's usage page.
+- [x] A team at its cap falls back to a smaller model instead of failing (`test/budgets.int-spec.ts`, `test/routing.int-spec.ts`).
+- [ ] The pass bar from step 9 decides one real model switch. Works end to end on the fake models (large to mid approved, large to small refused); needs one run with real models and a real dataset.
 
 ## Claude Code handover
 
@@ -68,3 +68,24 @@ config file, every limit lives in code, and no prompt text is stored
 by default. I write the core logic of the step; you build the plumbing.
 Propose a plan first.
 ```
+
+## Release checklist
+
+**The repo**
+
+- [ ] README with a one-line promise, a 20-second GIF, a three-command quick start, and links to the blog post, video and newsletter (GIF, video and newsletter links still to come)
+- [x] LICENSE (MIT), CONTRIBUTING.md, CODE_OF_CONDUCT.md, issue and pull request templates
+- [ ] Contact method filled in CODE_OF_CONDUCT.md
+- [ ] CI green, with the badge in the README (badge in place; first run happens on push)
+- [ ] A tagged release with a short changelog (CHANGELOG.md is ready; tag `v0.1.0` after merging)
+- [ ] No secrets anywhere in the history: run a secret scanner such as gitleaks before making it public
+- [x] Credits for everything you built on
+- [ ] Repo made public
+
+**Content, on launch day**
+
+- [ ] Build log per step, drafted from LEARNINGS.md, linked from the blog series
+- [ ] Clips: "One gateway, five numbers"
+- [ ] Newsletter: "We moved a task to a smaller model and the bill dropped. Here's the test that made it safe."
+- [ ] Added to the OSquare org README table and pinned
+- [ ] Shared in the directories and communities that fit

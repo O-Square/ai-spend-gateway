@@ -1,0 +1,15 @@
+{
+  "tenants": {
+    "acme": {
+      "description": "Demo tenant. Its key, for local use only: sk-gw-demo-acme. Make real keys with scripts/new-key.mjs.",
+      "apiKeySha256": [
+        "3a63c8009d4dc1d1164dcbfce90c219faf13b98601e6475972e4ddb4291e6b7f"
+      ]
+    }
+  },
+  "models": {
+    "fake-small": { "provider": "fake" },
+    "fake-mid": { "provider": "fake" },
+    "fake-large": { "provider": "fake" }
+  }
+}

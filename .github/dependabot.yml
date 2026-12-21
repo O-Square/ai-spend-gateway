@@ -1,0 +1,41 @@
+# Weekly dependency updates, grouped so a normal week is one or two pull
+# requests rather than twenty. Majors stay separate: they deserve a read.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      nestjs:
+        patterns: ['@nestjs/*']
+        update-types: [minor, patch]
+      opentelemetry:
+        patterns: ['@opentelemetry/*']
+        update-types: [minor, patch]
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Nest CLI 12 and oxlint's type-aware mode expect TypeScript 6.
+      # See docs/adr/0001-follow-the-nest-12-defaults.md before lifting this.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly

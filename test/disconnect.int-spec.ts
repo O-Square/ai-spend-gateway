@@ -1,6 +1,11 @@
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { ACME_KEY, startTestApp, type TestApp } from './support/app.js';
+import {
+  ACME_KEY,
+  startTestApp,
+  SUPPORT_TAGS,
+  type TestApp,
+} from './support/app.js';
 
 let t: TestApp;
 let url: string;
@@ -21,6 +26,7 @@ it('cancels the provider call when the client hangs up', async () => {
     headers: {
       Authorization: `Bearer ${ACME_KEY}`,
       'Content-Type': 'application/json',
+      ...SUPPORT_TAGS,
     },
     body: JSON.stringify({
       model: 'fake-large',
@@ -34,4 +40,8 @@ it('cancels the provider call when the client hangs up', async () => {
   client.abort();
   await pending;
   await expect.poll(() => t.fake.aborted).toBe(1);
+  // ...and the ledger says the client left, not that the provider failed.
+  await expect
+    .poll(async () => (await t.ledger()).at(-1)?.status)
+    .toBe('client_closed');
 });

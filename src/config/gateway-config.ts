@@ -39,6 +39,12 @@ const tenantSchema = z.strictObject({
   // SHA-256 of each API key this tenant's apps use. The keys themselves are
   // never stored: a leaked config file leaks nothing usable.
   apiKeySha256: z.array(sha256Hex).min(1),
+  // Tags every request must carry (X-Gateway-Team, X-Gateway-Feature...).
+  requiredTags: z
+    .array(z.enum(['team', 'feature', 'customer']))
+    .default(['team', 'feature']),
+  // If set, the only teams accepted. Catches "suport" before it reaches a report.
+  teams: z.array(z.string().min(1)).min(1).optional(),
 });
 
 export const gatewayConfigSchema = z.strictObject({

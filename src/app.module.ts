@@ -3,10 +3,13 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './auth/auth.guard.js';
 import { OpenAIErrorFilter } from './common/openai-error.filter.js';
 import { ConfigModule } from './config/config.module.js';
+import { DatabaseModule } from './db/database.module.js';
+import type { Database } from './db/database.js';
 import type { Env } from './config/env.js';
 import type { GatewayConfig } from './config/gateway-config.js';
 import { GatewayModule } from './gateway/gateway.module.js';
 import { HealthController } from './health/health.controller.js';
+import { LedgerModule } from './ledger/ledger.module.js';
 import type { ProviderRegistry } from './providers/provider-registry.js';
 import { ProvidersModule } from './providers/providers.module.js';
 
@@ -15,16 +18,20 @@ export interface AppOptions {
   config: GatewayConfig;
   /** Tests pass their own registry of fake providers. */
   providers?: ProviderRegistry;
+  /** Tests pass an in-process database (PGlite). */
+  db?: Database;
 }
 
 @Module({})
 export class AppModule {
-  static forRoot({ env, config, providers }: AppOptions): DynamicModule {
+  static forRoot({ env, config, providers, db }: AppOptions): DynamicModule {
     return {
       module: AppModule,
       imports: [
         ConfigModule.forRoot(env, config),
+        DatabaseModule.forRoot(db),
         ProvidersModule.forRoot(providers),
+        LedgerModule,
         GatewayModule,
       ],
       controllers: [HealthController],

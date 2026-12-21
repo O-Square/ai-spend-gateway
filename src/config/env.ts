@@ -19,6 +19,13 @@ export const envSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'log', 'debug', 'verbose'])
     .default('log'),
 
+  DATABASE_URL: z.url({
+    protocol: /^postgres(ql)?$/,
+    error: (issue) =>
+      issue.input === undefined ? 'is required' : 'must be a postgres:// URL',
+  }),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+
   // The policy file: tenants, models, routing, budgets. See docs/configuration.md.
   GATEWAY_CONFIG: z.string().min(1).default('config/gateway.json'),
   // Largest request body accepted. Chat requests carry whole conversations,

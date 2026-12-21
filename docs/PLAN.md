@@ -1,6 +1,6 @@
 # Plan: ai-spend-gateway
 
-**Current step:** 1. OpenAI-compatible pass-through
+**Current step:** 3. Prices and cost per call
 
 Playbook repo 10 · Phase 2 · Main thing you learn: running AI traffic with cost, limits and routing under control
 

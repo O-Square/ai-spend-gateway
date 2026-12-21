@@ -55,6 +55,9 @@ export function baseConfig(): GatewayConfig {
       },
       taskByFeature: { 'ticket-tags': 'simple' },
     },
+    // Most tests want one failure to be one failure. The resilience tests
+    // turn retries back on.
+    resilience: { maxRetries: 0, baseDelayMs: 1, maxDelayMs: 5 },
   });
 }
 

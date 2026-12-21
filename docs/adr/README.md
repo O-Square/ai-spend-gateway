@@ -24,3 +24,4 @@ What gets easier, what gets harder, what to watch.
 
 - [0001. Start from the nestjs-production-starter toolchain](0001-start-from-the-starter-toolchain.md)
 - [0002. Gateway keys per tenant, stored as hashes in the policy file](0002-gateway-keys-per-tenant.md)
+- [0003. Raw HTTP adapters instead of provider SDKs](0003-raw-http-adapters-instead-of-provider-sdks.md)

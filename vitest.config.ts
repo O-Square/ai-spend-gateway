@@ -11,6 +11,7 @@ export default defineConfig({
         'src/migrate.ts',
         'src/cli/**',
         'src/**/*.spec.ts',
+        'src/**/testing.ts',
       ],
     },
     projects: [

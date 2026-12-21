@@ -73,6 +73,15 @@ A few lines per step: what you expected, what actually happened, what you would 
 
 ## Step 7: Masking personal data
 
+- Reversible beats redacted. `[REDACTED]` is safe and useless: the support agent gets a draft that says "Dear [REDACTED]". Numbered placeholders, consistent across the whole conversation, keep the meaning, and the mapping never leaves the gateway's memory.
+- The IBAN checksum (move four characters to the end, letters to numbers, mod 97 equals 1) turns "looks like an IBAN" into "is an IBAN". It was the most satisfying ten lines of the step.
+- Phone numbers are where patterns get honest. A bare run of digits is usually an order number, so the pattern needs a `+` or a leading 0 with separators. Even so, a product code with grouped digits got masked as a phone number. Over-masking costs a little answer quality; under-masking leaks. The test says so instead of hiding it.
+- Names can't be found by pattern. "Paris" is a city and a person. Cue words (Dear, Hi, Frau, "my name is") catch the support-conversation cases; anything stricter needs a named-entity model. `[A-Z]` also missed "Özdemir": Unicode letter classes (`\p{Lu}`) fixed it.
+- Streams split placeholders: "[PERS" in one chunk, "ON_1]" in the next. The restorer holds back a tail that could still become a placeholder and lets it go when the next chunk decides. The rule for "could still become one" has to be tight, or ordinary brackets get held back for the rest of the stream.
+- Models change case: `[Email_1]`. Restore ignores case.
+- Content logging stores the masked text. If a tenant opts in, personal data the masker caught still never lands in a table, and rows go after the retention period. The purge also deletes rows of tenants no longer in the config: nobody is entitled to them.
+- The blog calls masking a second line of defence, like row-level security behind a tenant filter. Building it made that concrete: every limit above is a reason the data-class rules come first.
+
 ## Step 8: Monthly report
 
 ## Step 9: Quality check before a model switch

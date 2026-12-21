@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -72,6 +73,9 @@ export const usageEvents = pgTable(
     // gateway refused it first), and whether a fallback model answered.
     attempts: integer('attempts').notNull().default(0),
     fallback: boolean('fallback').notNull().default(false),
+
+    // How many distinct personal values were masked before the call left.
+    maskedEntities: integer('masked_entities').notNull().default(0),
   },
   (t) => [
     // Reports read one tenant's month at a time.
@@ -108,7 +112,28 @@ export const budgetCounters = pgTable(
   (t) => [primaryKey({ columns: [t.tenantId, t.scope, t.period] })],
 );
 
+/**
+ * Prompt and answer text, for tenants that opted in (contentLogging). Kept
+ * apart from the ledger: different access, and rows here are deleted after
+ * the tenant's retention period, while the ledger is never changed. Only the
+ * masked text is stored, so personal data the masker caught never lands here.
+ */
+export const callContents = pgTable(
+  'call_contents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    requestId: text('request_id').notNull(),
+    tenantId: text('tenant_id').notNull(),
+    messages: jsonb('messages').notNull(),
+    answer: text('answer'),
+  },
+  (t) => [index('call_contents_tenant_time').on(t.tenantId, t.createdAt)],
+);
+
 export type UsageEventRow = typeof usageEvents.$inferSelect;
 export type NewUsageEvent = typeof usageEvents.$inferInsert;
 
-export const schema = { usageEvents, budgetCounters };
+export const schema = { usageEvents, budgetCounters, callContents };

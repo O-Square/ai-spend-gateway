@@ -43,6 +43,13 @@
       "when": 1797855202712,
       "tag": "0005_resilience",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797855636697,
+      "tag": "0006_masking-and-content",
+      "breakpoints": true
     }
   ]
 }

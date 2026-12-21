@@ -31,3 +31,4 @@ What gets easier, what gets harder, what to watch.
 - [0007. Budgets: reserve the worst case before, settle the real cost after](0007-budgets-reserve-before-settle-after.md)
 - [0008. Routing by task type, as policy in the config file](0008-routing-by-task-as-policy.md)
 - [0009. Retries, a retry budget and a circuit breaker per provider](0009-retries-a-retry-budget-and-a-breaker-per-provider.md)
+- [0010. Reversible masking in the gateway, as a second line of defence](0010-reversible-masking-in-the-gateway.md)

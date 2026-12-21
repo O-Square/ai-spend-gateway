@@ -10,6 +10,11 @@
         "maxOutputTokens": 2000,
         "maxInputTokens": 50000
       },
+      "masking": ["email", "phone", "iban", "person"],
+      "contentLogging": {
+        "enabled": false,
+        "retentionDays": 30
+      },
       "budgets": [
         {
           "scope": {

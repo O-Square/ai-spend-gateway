@@ -107,6 +107,18 @@ const tenantSchema = z.strictObject({
   teams: z.array(z.string().min(1)).min(1).optional(),
   budgets: z.array(budgetSchema).default([]),
   // Per-request token limits: one runaway call has a bounded cost.
+  // Personal data replaced with placeholders before a request leaves, and
+  // restored in the answer. A second line of defence behind the rules on
+  // which data may go to which tool.
+  masking: z.array(z.enum(['email', 'phone', 'iban', 'person'])).default([]),
+  // Off by default: no prompt or answer text is stored. When on, only the
+  // masked text is kept, and only for retentionDays.
+  contentLogging: z
+    .strictObject({
+      enabled: z.boolean().default(false),
+      retentionDays: z.number().int().min(1).max(365).default(30),
+    })
+    .default({ enabled: false, retentionDays: 30 }),
   limits: limitsSchema.default({
     maxOutputTokens: 4_096,
     maxInputTokens: 100_000,

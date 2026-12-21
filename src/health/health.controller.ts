@@ -3,13 +3,17 @@ import { sql } from 'drizzle-orm';
 import { Public } from '../auth/public.decorator.js';
 import { InjectDatabase } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
+import { ResilienceService } from '../resilience/resilience.service.js';
 
 const READINESS_TIMEOUT_MS = 2_000;
 
 @Public()
 @Controller('health')
 export class HealthController {
-  constructor(@InjectDatabase() private readonly db: Database) {}
+  constructor(
+    @InjectDatabase() private readonly db: Database,
+    private readonly resilience: ResilienceService,
+  ) {}
 
   /**
    * Liveness only: is the process up? It checks no dependency, so a database
@@ -37,7 +41,13 @@ export class HealthController {
           ).unref(),
         ),
       ]);
-      return { status: 'ok', checks: { database: 'up' } };
+      return {
+        status: 'ok',
+        checks: { database: 'up' },
+        // Information, not a check: an open breaker means fallback is doing
+        // its job, not that this instance should leave the load balancer.
+        circuitBreakers: this.resilience.states(),
+      };
     } catch {
       throw new ServiceUnavailableException({
         status: 'error',

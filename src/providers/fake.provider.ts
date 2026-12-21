@@ -12,6 +12,7 @@ import {
   type StreamPart,
   type Usage,
 } from './provider.js';
+import { fromFetchError } from './http.js';
 import { estimateInputTokens, estimateTokens } from './tokens.js';
 
 /**
@@ -169,10 +170,12 @@ export class FakeProvider implements ChatProvider {
       case 'network':
         throw new ProviderError(this.name, 'network', 'connection refused');
       case 'hang':
-        await sleep(Number.MAX_SAFE_INTEGER, call.signal).catch(
-          () => this.aborted++,
-        );
-        throw new ProviderError(this.name, 'aborted', 'aborted');
+        await sleep(Number.MAX_SAFE_INTEGER, call.signal).catch(() => {
+          this.aborted++;
+        });
+        // Like the real adapters: our own timeout is a timeout, the client
+        // hanging up is an abort.
+        throw fromFetchError(this.name, call.signal.reason, call.signal);
       case 'reply':
         if (step.delayMs) await sleep(step.delayMs, call.signal);
         return step;

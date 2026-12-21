@@ -21,6 +21,10 @@ export class CallRecord {
   downgraded = false;
   /** The task routing used, for `auto` calls. */
   task: Task | null = null;
+  /** Provider calls made, retries included. */
+  attempts = 0;
+  /** True when a model after the primary answered. */
+  fallback = false;
 
   constructor(
     readonly requestId: string,
@@ -73,6 +77,8 @@ export class CallRecord {
       priceVersion: priced?.priceVersion ?? null,
       downgraded: this.downgraded,
       task: this.task,
+      attempts: this.attempts,
+      fallback: this.fallback,
     };
   }
 }

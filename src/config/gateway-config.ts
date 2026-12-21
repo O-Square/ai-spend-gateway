@@ -113,6 +113,34 @@ const tenantSchema = z.strictObject({
   }),
 });
 
+/**
+ * How the gateway behaves when a provider has trouble (step 6). Limits in
+ * the policy file, not in a prompt and not scattered through code.
+ */
+const resilienceSchema = z.strictObject({
+  // Retries per candidate after its first attempt, before the next candidate.
+  maxRetries: z.number().int().min(0).max(5).default(2),
+  baseDelayMs: z.number().int().min(0).default(250),
+  maxDelayMs: z.number().int().min(0).default(4_000),
+  // A Retry-After longer than this means "ask the next provider instead".
+  maxRetryAfterMs: z.number().int().min(0).default(10_000),
+  retryBudget: z
+    .strictObject({
+      // Retries may add at most this share of traffic per provider.
+      ratio: z.number().min(0).max(1).default(0.2),
+      maxTokens: z.number().min(0).default(10),
+    })
+    .default({ ratio: 0.2, maxTokens: 10 }),
+  breaker: z
+    .strictObject({
+      failureThreshold: z.number().int().min(1).default(5),
+      openMs: z.number().int().min(1).default(30_000),
+    })
+    .default({ failureThreshold: 5, openMs: 30_000 }),
+});
+
+const RESILIENCE_DEFAULTS = resilienceSchema.parse({});
+
 export const gatewayConfigSchema = z.strictObject({
   $schema: z.string().optional(),
   tenants: z.record(z.string().regex(/^[a-z0-9-]{1,40}$/), tenantSchema),
@@ -120,6 +148,7 @@ export const gatewayConfigSchema = z.strictObject({
   // the app asks for.
   models: z.record(z.string().min(1), modelSchema),
   routing: routingSchema.optional(),
+  resilience: resilienceSchema.default(RESILIENCE_DEFAULTS),
 });
 
 export type GatewayConfig = z.infer<typeof gatewayConfigSchema>;
@@ -127,6 +156,7 @@ export type TenantConfig = GatewayConfig['tenants'][string];
 export type ModelConfig = GatewayConfig['models'][string];
 export type BudgetConfig = TenantConfig['budgets'][number];
 export type RoutingConfig = z.infer<typeof routingSchema>;
+export type ResilienceConfig = z.infer<typeof resilienceSchema>;
 
 export class InvalidGatewayConfigError extends Error {
   override name = 'InvalidGatewayConfigError';

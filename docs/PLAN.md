@@ -1,6 +1,6 @@
 # Plan: ai-spend-gateway
 
-**Current step:** 6. Fallback, retries and a circuit breaker
+**Current step:** 7. Masking personal data
 
 Playbook repo 10 · Phase 2 · Main thing you learn: running AI traffic with cost, limits and routing under control
 

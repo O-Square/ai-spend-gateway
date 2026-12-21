@@ -20,6 +20,8 @@ import {
 } from '../providers/provider.js';
 import { ProviderRegistry } from '../providers/provider-registry.js';
 import { estimateInputTokens, estimateTokens } from '../providers/tokens.js';
+import { ResilienceService } from '../resilience/resilience.service.js';
+import { classify, retryDelay } from '../resilience/retry.js';
 import { downgrade, type Route, route } from '../routing/route.js';
 import type { Tags } from '../tags/tags.js';
 import { CallRecord, type CallStatus } from './call-record.js';
@@ -37,11 +39,8 @@ export interface CallContext {
 
 /** A call that passed every check and is ready to go to a provider. */
 interface PreparedCall {
+  ctx: CallContext;
   record: CallRecord;
-  provider: ChatProvider;
-  upstreamModel: string;
-  /** The catalog model that will serve it (after a downgrade, the cheaper one). */
-  model: string;
   /** Where routing sent it: the primary and its fallbacks. */
   route: Route;
   /** The request as it will leave: limits applied. */
@@ -49,6 +48,13 @@ interface PreparedCall {
   reservation: Reservation;
   /** Headers that tell the app what the gateway did. */
   headers: Record<string, string>;
+}
+
+/** One provider and model to try. */
+interface Target {
+  model: string;
+  provider: ChatProvider;
+  upstreamModel: string;
 }
 
 interface Outcome {
@@ -62,9 +68,11 @@ interface Outcome {
 /**
  * One chat request, from the app's call to the provider's answer.
  *
- * Before the call: token limits, then the budget check (which may switch to
- * a cheaper model or refuse). After it, whatever happened: the budget is
- * settled with the real cost and exactly one ledger row is written.
+ * Before the call: routing, token limits, then the budget check (which may
+ * move the call to a cheaper route or refuse it). During: the route's
+ * models in order, each with retries, behind a circuit breaker. After,
+ * whatever happened: the budget is settled with the real cost and exactly
+ * one ledger row is written.
  */
 @Injectable()
 export class GatewayService {
@@ -75,6 +83,7 @@ export class GatewayService {
     @Inject(LedgerService) private readonly ledger: LedgerService,
     @Inject(PricingService) private readonly pricing: PricingService,
     @Inject(BudgetService) private readonly budgets: BudgetService,
+    @Inject(ResilienceService) private readonly resilience: ResilienceService,
   ) {}
 
   async complete(
@@ -87,18 +96,23 @@ export class GatewayService {
   }> {
     const call = await this.begin(ctx, request, false);
     try {
-      const { completion, usage } = await call.provider.complete({
-        upstreamModel: call.upstreamModel,
-        request: call.request,
-        signal: this.attemptSignal(ctx),
-      });
+      const {
+        result: { completion, usage },
+        target,
+      } = await this.withFallback(call, (t, signal) =>
+        t.provider.complete({
+          upstreamModel: t.upstreamModel,
+          request: call.request,
+          signal,
+        }),
+      );
       const row = await this.end(call, {
         status: 'ok',
         httpStatus: 200,
         usage,
       });
       return {
-        completion: { ...completion, model: call.model },
+        completion: { ...completion, model: target.model },
         costNanos: row?.costNanos ?? null,
         headers: call.headers,
       };
@@ -117,14 +131,21 @@ export class GatewayService {
     const call = await this.begin(ctx, request, true);
     const includeUsage = request.stream_options?.include_usage === true;
 
-    // Until the provider answers, an error is still a normal HTTP error.
+    // Retries and fallbacks are possible until the provider starts
+    // answering. Once the first chunk has gone to the client, a second
+    // provider would start the answer over: no more retries after that.
     let parts: AsyncIterable<StreamPart>;
+    let model: string;
     try {
-      parts = await call.provider.stream({
-        upstreamModel: call.upstreamModel,
-        request: call.request,
-        signal: this.attemptSignal(ctx),
-      });
+      const opened = await this.withFallback(call, (t, signal) =>
+        t.provider.stream({
+          upstreamModel: t.upstreamModel,
+          request: call.request,
+          signal,
+        }),
+      );
+      parts = opened.result;
+      model = opened.target.model;
     } catch (error) {
       const clientError = toClientError(error, ctx.signal);
       await this.end(call, failure(clientError, ctx.signal));
@@ -138,10 +159,10 @@ export class GatewayService {
       for await (const part of parts) {
         if (part.kind === 'chunk') {
           outputText += part.chunk.choices[0]?.delta.content ?? '';
-          await out.send({ ...part.chunk, model: call.model });
+          await out.send({ ...part.chunk, model });
         } else {
           usage = part.usage;
-          if (includeUsage) await out.send(usageChunk(call.model, usage));
+          if (includeUsage) await out.send(usageChunk(model, usage));
         }
       }
       out.done();
@@ -180,6 +201,81 @@ export class GatewayService {
         ...spent,
       });
     }
+  }
+
+  /**
+   * Tries the route's models in order. Each gets its first attempt plus up
+   * to `maxRetries` retries for failures worth retrying, paused with jittered
+   * backoff and paid for from the provider's retry budget. A provider whose
+   * circuit breaker is open is skipped without a call.
+   */
+  private async withFallback<T>(
+    call: PreparedCall,
+    run: (target: Target, signal: AbortSignal) => Promise<T>,
+  ): Promise<{ result: T; target: Target }> {
+    const { settings, clock } = this.resilience;
+    let lastError: unknown;
+    let skippedOpen = 0;
+    let shortestWait = Infinity;
+
+    for (const [index, model] of call.route.candidates.entries()) {
+      const target = this.target(model);
+      if (!target) {
+        lastError = providerUnavailable(model);
+        continue;
+      }
+      const breaker = this.resilience.breaker(target.provider.name);
+      const retryBudget = this.resilience.retryBudget(target.provider.name);
+      if (!breaker.tryAcquire()) {
+        skippedOpen += 1;
+        shortestWait = Math.min(shortestWait, breaker.retryInMs);
+        continue;
+      }
+      retryBudget.onRequest();
+
+      for (let attempt = 0; ; attempt++) {
+        call.record.attempts += 1;
+        call.record.servedBy(target.provider.name, model);
+        try {
+          const result = await run(target, this.attemptSignal(call.ctx));
+          breaker.onSuccess();
+          call.record.fallback = index > 0;
+          call.headers['x-gateway-model'] = model;
+          if (index > 0) call.headers['x-gateway-fallback'] = 'true';
+          return { result, target };
+        } catch (error) {
+          lastError = error;
+          const action = classify(error);
+          if (action === 'fail') {
+            // The provider answered, the request was the problem: it's healthy.
+            if (error instanceof ProviderError && error.kind === 'http') {
+              breaker.onSuccess();
+            }
+            throw error;
+          }
+          breaker.onFailure();
+          if (action === 'fallback') break;
+          const delay =
+            attempt < settings.maxRetries
+              ? retryDelay(attempt, error, settings, () => clock.random())
+              : undefined;
+          if (delay === undefined) break;
+          if (!retryBudget.tryRetry() || !breaker.tryAcquire()) break;
+          await clock.sleep(delay, call.ctx.signal);
+        }
+      }
+    }
+
+    if (lastError === undefined && skippedOpen > 0) {
+      throw new GatewayError(
+        503,
+        'upstream_error',
+        'Every provider for this request is failing; the gateway is giving them a rest',
+        'providers_unavailable',
+        { 'retry-after': String(Math.max(1, Math.ceil(shortestWait / 1000))) },
+      );
+    }
+    throw lastError;
   }
 
   /**
@@ -240,18 +336,11 @@ export class GatewayService {
           where = cheaper;
         }
       }
-      const model = where.candidates[0]!;
       record.task = where.task;
       if (where.task) headers['x-gateway-task'] = where.task;
-      headers['x-gateway-model'] = model;
-
-      const { provider, upstreamModel } = this.resolve(model);
-      record.servedBy(provider.name, model);
       return {
+        ctx,
         record,
-        provider,
-        upstreamModel,
-        model,
         route: where,
         request,
         reservation: budget.reservation,
@@ -277,6 +366,7 @@ export class GatewayService {
     return row;
   }
 
+  /** Each attempt gets its own timeout; the client hanging up stops them all. */
   private attemptSignal(ctx: CallContext): AbortSignal {
     return AbortSignal.any([
       ctx.signal,
@@ -284,35 +374,22 @@ export class GatewayService {
     ]);
   }
 
-  private catalogEntry(model: string) {
+  /** The provider for a catalog model, or undefined if it has no key. */
+  private target(model: string): Target | undefined {
     const entry = this.config.models[model];
-    if (!entry) {
-      throw new GatewayError(
-        404,
-        'not_found_error',
-        `Model '${model}' is not available on this gateway`,
-        'model_not_found',
-      );
-    }
-    return entry;
+    const provider = entry && this.providers.get(entry.provider);
+    if (!entry || !provider) return undefined;
+    return { model, provider, upstreamModel: entry.upstreamModel ?? model };
   }
+}
 
-  private resolve(model: string): {
-    provider: ChatProvider;
-    upstreamModel: string;
-  } {
-    const entry = this.catalogEntry(model);
-    const provider = this.providers.get(entry.provider);
-    if (!provider) {
-      throw new GatewayError(
-        503,
-        'api_error',
-        `Provider '${entry.provider}' is not configured`,
-        'provider_unavailable',
-      );
-    }
-    return { provider, upstreamModel: entry.upstreamModel ?? model };
-  }
+function providerUnavailable(model: string): GatewayError {
+  return new GatewayError(
+    503,
+    'api_error',
+    `The provider for '${model}' is not configured`,
+    'provider_unavailable',
+  );
 }
 
 function estimate(request: ChatRequest, outputText: string): Usage {
@@ -347,6 +424,7 @@ const PROVIDER_FAILURES = new Set([
   'upstream_error',
   'upstream_timeout',
   'upstream_rejected',
+  'providers_unavailable',
 ]);
 
 function failure(error: GatewayError, clientSignal: AbortSignal): Outcome {
@@ -376,7 +454,7 @@ export function toClientError(
       error.status !== undefined &&
       error.status >= 400 &&
       error.status < 500 &&
-      ![408, 409, 429].includes(error.status)
+      ![401, 403, 404, 408, 409, 429].includes(error.status)
     ) {
       // The request itself was bad (say, too long for the model): pass it on.
       return new GatewayError(
@@ -404,12 +482,28 @@ export function toClientError(
       'upstream_error',
     );
   }
-  if (error instanceof DOMException && error.name === 'TimeoutError') {
+  if (error instanceof DOMException) {
+    // Our own attempt timeout, or the client hanging up during a backoff.
+    return error.name === 'TimeoutError'
+      ? new GatewayError(
+          504,
+          'upstream_error',
+          'Provider timed out',
+          'upstream_timeout',
+        )
+      : new GatewayError(
+          499,
+          'api_error',
+          'Client closed the request',
+          'client_closed',
+        );
+  }
+  if (clientSignal?.aborted) {
     return new GatewayError(
-      504,
-      'upstream_error',
-      'Provider timed out',
-      'upstream_timeout',
+      499,
+      'api_error',
+      'Client closed the request',
+      'client_closed',
     );
   }
   throw error;

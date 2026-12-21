@@ -61,6 +61,16 @@ A few lines per step: what you expected, what actually happened, what you would 
 
 ## Step 6: Fallback, retries and a circuit breaker
 
+- Started from "retry on error". Ended with three answers, decided per failure: *retry* (429, 5xx, timeouts, network), *go to the next model* (401, 403, 404: a retry gets the same answer) and *fail now* (400, 413, 422: every provider would reject the same request). The classifier is ten lines and most of the design.
+- Full jitter (a random wait between zero and the exponential ceiling) matters more than the exponent. Without randomness, every client that failed together retries together.
+- `Retry-After` is honoured, but only when it is short. A provider that says "come back in 30 seconds" should be skipped, not waited for.
+- Retries are great for blips and terrible for outages. Three retries per request is four times the load on a provider that is already down. The retry budget is a token bucket (earn 0.2 per request, spend 1 per retry), so retries can never be more than 20% of the traffic.
+- The circuit breaker's three states fit in one small class. The subtle part is half-open: exactly one trial call, everyone else keeps skipping until it answers. Without that, the first second after the cool-down sends the full load to a provider that may still be down.
+- A 400 is a healthy provider. Counting "your request is too long" as a provider failure would open the breaker because of one bad client.
+- Streams can only be retried before the first chunk. After that, a second provider would start the answer over in the middle of the first one.
+- My fake provider reported "aborted" when our own timeout fired, so the timeout wasn't retried. The real adapters already told the two apart (`signal.reason` is a `TimeoutError` for timeouts); the fake now uses the same function. A fake that differs from the real thing in failure handling hides exactly the bugs this step is about.
+- Most older tests assumed one failure is one failure. The shared test config sets `maxRetries: 0`, and the resilience tests turn retries back on.
+
 ## Step 7: Masking personal data
 
 ## Step 8: Monthly report

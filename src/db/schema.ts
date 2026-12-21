@@ -67,6 +67,11 @@ export const usageEvents = pgTable(
     downgraded: boolean('downgraded').notNull().default(false),
     // The kind of work, for calls routed by task (model "auto").
     task: text('task', { enum: ['simple', 'standard', 'hard'] }),
+
+    // Provider calls made for this request, retries included (0 when the
+    // gateway refused it first), and whether a fallback model answered.
+    attempts: integer('attempts').notNull().default(0),
+    fallback: boolean('fallback').notNull().default(false),
   },
   (t) => [
     // Reports read one tenant's month at a time.

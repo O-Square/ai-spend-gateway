@@ -4,12 +4,34 @@
       "description": "Demo tenant. Its key, for local use only: sk-gw-demo-acme. Make real keys with scripts/new-key.mjs.",
       "apiKeySha256": [
         "3a63c8009d4dc1d1164dcbfce90c219faf13b98601e6475972e4ddb4291e6b7f"
+      ],
+      "teams": ["support", "marketing", "ops"],
+      "limits": { "maxOutputTokens": 2000, "maxInputTokens": 50000 },
+      "budgets": [
+        {
+          "scope": { "team": "support" },
+          "monthlyUsd": 200,
+          "onCap": "downgrade",
+          "owner": "support-lead"
+        },
+        {
+          "scope": { "team": "marketing" },
+          "monthlyUsd": 50,
+          "onCap": "reject",
+          "owner": "marketing-lead"
+        },
+        {
+          "scope": { "feature": "reply-drafts" },
+          "monthlyUsd": 120,
+          "alertAt": 0.75,
+          "owner": "product-lead"
+        }
       ]
     }
   },
   "models": {
     "fake-small": { "provider": "fake" },
-    "fake-mid": { "provider": "fake" },
-    "fake-large": { "provider": "fake" }
+    "fake-mid": { "provider": "fake", "downgradeTo": "fake-small" },
+    "fake-large": { "provider": "fake", "downgradeTo": "fake-mid" }
   }
 }

@@ -4,6 +4,7 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -61,6 +62,9 @@ export const usageEvents = pgTable(
     // another table. Null only when nothing was called.
     costNanos: bigint('cost_nanos', { mode: 'number' }),
     priceVersion: text('price_version'),
+
+    // True when a budget cap sent this call to a cheaper model.
+    downgraded: boolean('downgraded').notNull().default(false),
   },
   (t) => [
     // Reports read one tenant's month at a time.
@@ -69,7 +73,35 @@ export const usageEvents = pgTable(
   ],
 );
 
+/**
+ * Running spend per budget scope and month, so a budget check is one row
+ * read, not a sum over the ledger. The ledger stays the truth: these
+ * counters can always be rebuilt from it.
+ *
+ * `reserved` holds the estimates of calls in flight. A call reserves its
+ * worst case before it runs and swaps it for its real cost after, so
+ * parallel calls see each other.
+ */
+export const budgetCounters = pgTable(
+  'budget_counters',
+  {
+    tenantId: text('tenant_id').notNull(),
+    // 'team:support' or 'feature:reply-drafts'
+    scope: text('scope').notNull(),
+    // 'YYYY-MM', UTC
+    period: text('period').notNull(),
+    spentNanos: bigint('spent_nanos', { mode: 'number' }).notNull().default(0),
+    reservedNanos: bigint('reserved_nanos', { mode: 'number' })
+      .notNull()
+      .default(0),
+    // Each alert goes out once per scope and month.
+    alertedAt: timestamp('alerted_at', { withTimezone: true }),
+    cappedAt: timestamp('capped_at', { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.scope, t.period] })],
+);
+
 export type UsageEventRow = typeof usageEvents.$inferSelect;
 export type NewUsageEvent = typeof usageEvents.$inferInsert;
 
-export const schema = { usageEvents };
+export const schema = { usageEvents, budgetCounters };

@@ -50,7 +50,12 @@ export class ChatController {
       await this.gateway.stream(ctx, body, new SseWriter(res));
       return;
     }
-    const { completion, costNanos } = await this.gateway.complete(ctx, body);
+    const { completion, costNanos, headers } = await this.gateway.complete(
+      ctx,
+      body,
+    );
+    for (const [name, value] of Object.entries(headers))
+      res.setHeader(name, value);
     // What this call cost, for apps that want to show or log it. Streams
     // can't carry it: their headers leave before the tokens are counted.
     if (costNanos !== null)

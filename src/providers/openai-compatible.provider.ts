@@ -1,6 +1,7 @@
 import type {
   ChatCompletion,
   ChatCompletionChunk,
+  ChatRequest,
   OpenAIUsage,
 } from '../openai/chat-schema.js';
 import { fromFetchError, type FetchFn, postJson } from './http.js';
@@ -25,6 +26,11 @@ export interface OpenAICompatibleOptions {
    * Azure only send token counts in a stream when asked.
    */
   requestStreamUsage: boolean;
+  /**
+   * Mistral only knows `max_tokens`. The gateway sets
+   * `max_completion_tokens` (OpenAI's current name), so this adapter renames it.
+   */
+  legacyMaxTokens?: boolean;
   fetch?: FetchFn;
 }
 
@@ -52,7 +58,7 @@ export class OpenAICompatibleProvider implements ChatProvider {
       this.fetchFn,
       this.url(),
       this.options.headers,
-      { ...request, model: upstreamModel, stream: false },
+      { ...this.prepare(request), model: upstreamModel, stream: false },
       signal,
     );
     let completion: ChatCompletion;
@@ -70,7 +76,7 @@ export class OpenAICompatibleProvider implements ChatProvider {
     signal,
   }: ProviderCall): Promise<AsyncIterable<StreamPart>> {
     const body = {
-      ...request,
+      ...this.prepare(request),
       model: upstreamModel,
       stream: true,
       ...(this.options.requestStreamUsage
@@ -131,6 +137,17 @@ export class OpenAICompatibleProvider implements ChatProvider {
           'stream ended without [DONE]',
         );
     })();
+  }
+
+  private prepare(request: ChatRequest): ChatRequest {
+    if (
+      !this.options.legacyMaxTokens ||
+      request.max_completion_tokens == null
+    ) {
+      return request;
+    }
+    const { max_completion_tokens, ...rest } = request;
+    return { ...rest, max_tokens: max_completion_tokens };
   }
 
   private url(): string {

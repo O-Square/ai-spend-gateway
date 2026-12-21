@@ -1,0 +1,26 @@
+# Architecture decision records
+
+One short file per real decision, numbered in order. Written when the decision is made, not afterwards.
+
+## Template
+
+```markdown
+# 0001. <The decision in a few words>
+
+Date: YYYY-MM-DD
+Status: proposed | accepted | superseded by 000N
+
+## Context
+What forces the decision, in a few sentences.
+
+## Decision
+What you chose, and the options you didn't.
+
+## Consequences
+What gets easier, what gets harder, what to watch.
+```
+
+## Decisions
+
+- [0001. Start from the nestjs-production-starter toolchain](0001-start-from-the-starter-toolchain.md)
+- [0002. Gateway keys per tenant, stored as hashes in the policy file](0002-gateway-keys-per-tenant.md)

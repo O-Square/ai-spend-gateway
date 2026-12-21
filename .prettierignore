@@ -1,0 +1,7 @@
+dist/
+coverage/
+pnpm-lock.yaml
+drizzle/meta/
+
+# Hand-written prose: keep diffs about content, not formatting
+*.md

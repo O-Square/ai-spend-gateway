@@ -35,6 +35,37 @@ const modelSchema = z.strictObject({
   // Which price in config/prices.json applies, under this provider. Defaults
   // to the upstream name. Needed for Azure, whose deployment names are yours.
   priceAs: z.string().min(1).optional(),
+  // The cheaper model a team falls back to at its budget cap. Absent on the
+  // cheapest model of a family.
+  downgradeTo: z.string().min(1).optional(),
+});
+
+const budgetSchema = z.strictObject({
+  // Whose spend this budget limits: one team, or one feature.
+  scope: z.union([
+    z.strictObject({ team: z.string().min(1) }),
+    z.strictObject({ feature: z.string().min(1) }),
+  ]),
+  // Per calendar month (UTC).
+  monthlyUsd: z.number().positive(),
+  // Tell the owner when spend crosses this share of the budget.
+  alertAt: z.number().gt(0).lt(1).default(0.8),
+  // At 100%: fall back to the cheaper model, or refuse until someone raises
+  // the budget. A cap is a decision, not a punishment.
+  onCap: z.enum(['downgrade', 'reject']).default('downgrade'),
+  // With 'downgrade', work keeps flowing on cheaper models past 100%. This
+  // is where even that stops, so a runaway loop has a bounded cost.
+  hardCapAt: z.number().min(1).default(1.2),
+  // Who to tell. Shown in alerts and in the budget status.
+  owner: z.string().optional(),
+});
+
+const limitsSchema = z.strictObject({
+  // Most output tokens one request may ask for. Requests asking for more
+  // are clamped; requests asking for nothing get this as their limit.
+  maxOutputTokens: z.number().int().positive().default(4_096),
+  // Most (estimated) input tokens one request may send.
+  maxInputTokens: z.number().int().positive().default(100_000),
 });
 
 const tenantSchema = z.strictObject({
@@ -48,6 +79,12 @@ const tenantSchema = z.strictObject({
     .default(['team', 'feature']),
   // If set, the only teams accepted. Catches "suport" before it reaches a report.
   teams: z.array(z.string().min(1)).min(1).optional(),
+  budgets: z.array(budgetSchema).default([]),
+  // Per-request token limits: one runaway call has a bounded cost.
+  limits: limitsSchema.default({
+    maxOutputTokens: 4_096,
+    maxInputTokens: 100_000,
+  }),
 });
 
 export const gatewayConfigSchema = z.strictObject({
@@ -61,6 +98,7 @@ export const gatewayConfigSchema = z.strictObject({
 export type GatewayConfig = z.infer<typeof gatewayConfigSchema>;
 export type TenantConfig = GatewayConfig['tenants'][string];
 export type ModelConfig = GatewayConfig['models'][string];
+export type BudgetConfig = TenantConfig['budgets'][number];
 
 export class InvalidGatewayConfigError extends Error {
   override name = 'InvalidGatewayConfigError';
@@ -89,6 +127,33 @@ export function parseGatewayConfig(raw: unknown): GatewayConfig {
 
 function crossCheck(config: GatewayConfig): string[] {
   const problems: string[] = [];
+  for (const [name, model] of Object.entries(config.models)) {
+    if (model.downgradeTo && !config.models[model.downgradeTo]) {
+      problems.push(
+        `models.${name}.downgradeTo: '${model.downgradeTo}' is not in the catalog`,
+      );
+    }
+  }
+  for (const [tenant, { budgets, teams }] of Object.entries(config.tenants)) {
+    const scopes = new Set<string>();
+    for (const [i, budget] of budgets.entries()) {
+      const key = JSON.stringify(budget.scope);
+      if (scopes.has(key))
+        problems.push(
+          `tenants.${tenant}.budgets.${i}: a second budget for ${key}`,
+        );
+      scopes.add(key);
+      if (
+        'team' in budget.scope &&
+        teams &&
+        !teams.includes(budget.scope.team)
+      ) {
+        problems.push(
+          `tenants.${tenant}.budgets.${i}: team '${budget.scope.team}' is not in teams`,
+        );
+      }
+    }
+  }
   const seen = new Map<string, string>();
   for (const [tenant, { apiKeySha256 }] of Object.entries(config.tenants)) {
     for (const hash of apiKeySha256) {

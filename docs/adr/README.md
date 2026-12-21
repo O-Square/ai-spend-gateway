@@ -28,3 +28,4 @@ What gets easier, what gets harder, what to watch.
 - [0004. Drizzle on Postgres, with PGlite in tests](0004-drizzle-with-pglite-in-tests.md)
 - [0005. An append-only usage ledger without prompt text](0005-an-append-only-usage-ledger.md)
 - [0006. Prices in one dated file, costs in nano-dollars](0006-prices-in-one-dated-file-costs-in-nano-dollars.md)
+- [0007. Budgets: reserve the worst case before, settle the real cost after](0007-budgets-reserve-before-settle-after.md)

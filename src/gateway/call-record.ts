@@ -16,6 +16,8 @@ export class CallRecord {
   provider: string | null = null;
   model: string | null = null;
   private finished = false;
+  /** Set when a budget cap sent this call to a cheaper model. */
+  downgraded = false;
 
   constructor(
     readonly requestId: string,
@@ -66,6 +68,7 @@ export class CallRecord {
       tokensEstimated: outcome.tokensEstimated ?? false,
       costNanos: priced?.costNanos ?? null,
       priceVersion: priced?.priceVersion ?? null,
+      downgraded: this.downgraded,
     };
   }
 }

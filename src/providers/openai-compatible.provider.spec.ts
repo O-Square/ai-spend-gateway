@@ -153,3 +153,32 @@ describe('OpenAICompatibleProvider', () => {
     ).rejects.toMatchObject({ kind: 'timeout' });
   });
 });
+
+describe('OpenAICompatibleProvider for providers that only know max_tokens', () => {
+  it('renames max_completion_tokens to max_tokens', async () => {
+    const f = scriptedFetch(
+      jsonResponse({
+        id: 'x',
+        object: 'chat.completion',
+        created: 1,
+        model: 'm',
+        choices: [],
+      }),
+    );
+    const mistral = new OpenAICompatibleProvider({
+      name: 'mistral',
+      baseUrl: 'https://api.example.test/v1',
+      headers: {},
+      requestStreamUsage: false,
+      legacyMaxTokens: true,
+      fetch: f.fetch,
+    });
+    await mistral.complete({
+      upstreamModel: 'mistral-small-latest',
+      request: { ...request, max_completion_tokens: 300 },
+      signal,
+    });
+    expect(f.calls[0]?.body).toMatchObject({ max_tokens: 300 });
+    expect(f.calls[0]?.body).not.toHaveProperty('max_completion_tokens');
+  });
+});

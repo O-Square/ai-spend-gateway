@@ -42,8 +42,8 @@ export function baseConfig(): GatewayConfig {
     },
     models: {
       'fake-small': { provider: 'fake' },
-      'fake-mid': { provider: 'fake' },
-      'fake-large': { provider: 'fake' },
+      'fake-mid': { provider: 'fake', downgradeTo: 'fake-small' },
+      'fake-large': { provider: 'fake', downgradeTo: 'fake-mid' },
       'backup-large': { provider: 'fake-backup', upstreamModel: 'fake-large' },
     },
   });

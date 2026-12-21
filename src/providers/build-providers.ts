@@ -41,6 +41,7 @@ export function buildProviders(env: Env): ChatProvider[] {
         headers: { authorization: `Bearer ${env.MISTRAL_API_KEY}` },
         // Mistral sends usage in the last chunk without being asked.
         requestStreamUsage: false,
+        legacyMaxTokens: true,
       }),
     );
   }

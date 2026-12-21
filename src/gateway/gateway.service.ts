@@ -1,15 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { BudgetService, type Reservation } from '../budgets/budget.service.js';
+import { applyLimits } from '../budgets/limits.js';
 import { InjectEnv, InjectGatewayConfig } from '../config/config.module.js';
 import type { Env } from '../config/env.js';
 import type { GatewayConfig } from '../config/gateway-config.js';
 import { LedgerService } from '../ledger/ledger.service.js';
-import { PricingService } from '../pricing/pricing.service.js';
 import type {
   ChatCompletion,
   ChatCompletionChunk,
   ChatRequest,
 } from '../openai/chat-schema.js';
 import { GatewayError } from '../openai/errors.js';
+import { PricingService } from '../pricing/pricing.service.js';
 import {
   type ChatProvider,
   ProviderError,
@@ -19,7 +21,7 @@ import {
 import { ProviderRegistry } from '../providers/provider-registry.js';
 import { estimateInputTokens, estimateTokens } from '../providers/tokens.js';
 import type { Tags } from '../tags/tags.js';
-import { CallRecord } from './call-record.js';
+import { CallRecord, type CallStatus } from './call-record.js';
 import type { SseWriter } from './sse-writer.js';
 
 export interface CallContext {
@@ -30,9 +32,34 @@ export interface CallContext {
   signal: AbortSignal;
 }
 
+/** A call that passed every check and is ready to go to a provider. */
+interface PreparedCall {
+  record: CallRecord;
+  provider: ChatProvider;
+  upstreamModel: string;
+  /** The catalog model that will serve it (after a downgrade, the cheaper one). */
+  model: string;
+  /** The request as it will leave: limits applied. */
+  request: ChatRequest;
+  reservation: Reservation;
+  /** Headers that tell the app what the gateway did. */
+  headers: Record<string, string>;
+}
+
+interface Outcome {
+  status: CallStatus;
+  httpStatus: number;
+  errorCode?: string | null;
+  usage?: Usage;
+  tokensEstimated?: boolean;
+}
+
 /**
- * One chat request, from the app's call to the provider's answer, ending in
- * exactly one ledger row whatever happens on the way.
+ * One chat request, from the app's call to the provider's answer.
+ *
+ * Before the call: token limits, then the budget check (which may switch to
+ * a cheaper model or refuse). After it, whatever happened: the budget is
+ * settled with the real cost and exactly one ledger row is written.
  */
 @Injectable()
 export class GatewayService {
@@ -42,31 +69,37 @@ export class GatewayService {
     @Inject(ProviderRegistry) private readonly providers: ProviderRegistry,
     @Inject(LedgerService) private readonly ledger: LedgerService,
     @Inject(PricingService) private readonly pricing: PricingService,
+    @Inject(BudgetService) private readonly budgets: BudgetService,
   ) {}
 
   async complete(
     ctx: CallContext,
     request: ChatRequest,
-  ): Promise<{ completion: ChatCompletion; costNanos: number | null }> {
-    const record = this.newRecord(ctx, request, false);
+  ): Promise<{
+    completion: ChatCompletion;
+    costNanos: number | null;
+    headers: Record<string, string>;
+  }> {
+    const call = await this.begin(ctx, request, false);
     try {
-      const { provider, upstreamModel } = this.resolve(request.model);
-      record.servedBy(provider.name, request.model);
-      const signal = this.attemptSignal(ctx);
-      const { completion, usage } = await provider.complete({
-        upstreamModel,
-        request,
-        signal,
+      const { completion, usage } = await call.provider.complete({
+        upstreamModel: call.upstreamModel,
+        request: call.request,
+        signal: this.attemptSignal(ctx),
       });
-      const row = record.finish({ status: 'ok', httpStatus: 200, usage });
-      await this.write(row);
+      const row = await this.end(call, {
+        status: 'ok',
+        httpStatus: 200,
+        usage,
+      });
       return {
-        completion: { ...completion, model: request.model },
+        completion: { ...completion, model: call.model },
         costNanos: row?.costNanos ?? null,
+        headers: call.headers,
       };
     } catch (error) {
       const clientError = toClientError(error, ctx.signal);
-      await this.write(record.finish(failure(clientError, ctx.signal)));
+      await this.end(call, failure(clientError, ctx.signal));
       throw clientError;
     }
   }
@@ -76,68 +109,58 @@ export class GatewayService {
     request: ChatRequest,
     out: SseWriter,
   ): Promise<void> {
-    const record = this.newRecord(ctx, request, true);
+    const call = await this.begin(ctx, request, true);
     const includeUsage = request.stream_options?.include_usage === true;
 
     // Until the provider answers, an error is still a normal HTTP error.
     let parts: AsyncIterable<StreamPart>;
     try {
-      const { provider, upstreamModel } = this.resolve(request.model);
-      record.servedBy(provider.name, request.model);
-      parts = await provider.stream({
-        upstreamModel,
-        request,
+      parts = await call.provider.stream({
+        upstreamModel: call.upstreamModel,
+        request: call.request,
         signal: this.attemptSignal(ctx),
       });
     } catch (error) {
       const clientError = toClientError(error, ctx.signal);
-      await this.write(record.finish(failure(clientError, ctx.signal)));
+      await this.end(call, failure(clientError, ctx.signal));
       throw clientError;
     }
 
-    out.open({ 'x-gateway-request-id': ctx.requestId });
+    out.open(call.headers);
     let usage: Usage | undefined;
     let outputText = '';
     try {
       for await (const part of parts) {
         if (part.kind === 'chunk') {
           outputText += part.chunk.choices[0]?.delta.content ?? '';
-          await out.send({ ...part.chunk, model: request.model });
+          await out.send({ ...part.chunk, model: call.model });
         } else {
           usage = part.usage;
-          if (includeUsage) await out.send(usageChunk(request.model, usage));
+          if (includeUsage) await out.send(usageChunk(call.model, usage));
         }
       }
       out.done();
-      await this.write(
-        record.finish(
-          usage
-            ? { status: 'ok', httpStatus: 200, usage }
-            : // Some providers don't report usage in streams: estimate, and say so.
-              {
-                status: 'ok',
-                httpStatus: 200,
-                usage: estimate(request, outputText),
-                tokensEstimated: true,
-              },
-        ),
-      );
+      // Some providers don't report usage in streams: estimate, and say so.
+      await this.end(call, {
+        status: 'ok',
+        httpStatus: 200,
+        usage: usage ?? estimate(call.request, outputText),
+        tokensEstimated: usage === undefined,
+      });
     } catch {
       // The provider may still bill what it generated before the break, so
       // the ledger keeps an estimate instead of zero.
-      const estimated = {
-        usage: usage ?? estimate(request, outputText),
+      const spent = {
+        usage: usage ?? estimate(call.request, outputText),
         tokensEstimated: usage === undefined,
       };
       if (ctx.signal.aborted) {
-        await this.write(
-          record.finish({
-            status: 'client_closed',
-            httpStatus: 499,
-            errorCode: 'client_closed',
-            ...estimated,
-          }),
-        );
+        await this.end(call, {
+          status: 'client_closed',
+          httpStatus: 499,
+          errorCode: 'client_closed',
+          ...spent,
+        });
         return;
       }
       out.fail({
@@ -145,30 +168,96 @@ export class GatewayService {
         type: 'upstream_error',
         code: 'stream_interrupted',
       });
-      await this.write(
-        record.finish({
-          status: 'stream_cut',
-          httpStatus: 200,
-          errorCode: 'stream_interrupted',
-          ...estimated,
-        }),
-      );
+      await this.end(call, {
+        status: 'stream_cut',
+        httpStatus: 200,
+        errorCode: 'stream_interrupted',
+        ...spent,
+      });
     }
   }
 
-  private newRecord(
+  /**
+   * Every check before a provider is called. A refusal here is recorded in
+   * the ledger like any other outcome, then thrown.
+   */
+  private async begin(
     ctx: CallContext,
-    request: ChatRequest,
+    original: ChatRequest,
     streamed: boolean,
-  ): CallRecord {
-    return new CallRecord(
+  ): Promise<PreparedCall> {
+    const record = new CallRecord(
       ctx.requestId,
       ctx.tenantId,
       ctx.tags,
-      request.model,
+      original.model,
       streamed,
       (model, usage) => this.pricing.cost(model, usage),
     );
+    const headers: Record<string, string> = {
+      'x-gateway-request-id': ctx.requestId,
+    };
+    try {
+      this.catalogEntry(original.model);
+      const tenant = this.config.tenants[ctx.tenantId]!;
+      const { request, maxOutputTokens, inputTokens } = applyLimits(
+        original,
+        tenant.limits,
+      );
+
+      const budget = await this.budgets.check({
+        tenantId: ctx.tenantId,
+        tags: ctx.tags,
+        model: original.model,
+        inputTokens,
+        maxOutputTokens,
+      });
+      if (budget.action === 'reject') {
+        throw new GatewayError(
+          429,
+          'budget_exceeded',
+          `The ${budget.blockedBy} budget for this month is used up. Its owner can raise it.`,
+          'budget_exceeded',
+          // OpenAI SDKs retry 429s unless told not to. Waiting won't help here.
+          { 'x-should-retry': 'false' },
+        );
+      }
+      const model = budget.model;
+      if (model !== original.model) {
+        record.downgraded = true;
+        headers['x-gateway-downgraded-from'] = original.model;
+      }
+      headers['x-gateway-model'] = model;
+
+      const { provider, upstreamModel } = this.resolve(model);
+      record.servedBy(provider.name, model);
+      return {
+        record,
+        provider,
+        upstreamModel,
+        model,
+        request,
+        reservation: budget.reservation,
+        headers,
+      };
+    } catch (error) {
+      const refusal = toClientError(error, ctx.signal);
+      await this.write(record, failure(refusal, ctx.signal));
+      throw refusal;
+    }
+  }
+
+  /** Settles the budget and writes the ledger row. */
+  private async end(call: PreparedCall, outcome: Outcome) {
+    const row = await this.write(call.record, outcome);
+    await this.budgets.settle(call.reservation, row?.costNanos ?? 0);
+    return row;
+  }
+
+  private async write(record: CallRecord, outcome: Outcome) {
+    const row = record.finish(outcome);
+    if (row) await this.ledger.record(row);
+    return row;
   }
 
   private attemptSignal(ctx: CallContext): AbortSignal {
@@ -178,14 +267,7 @@ export class GatewayService {
     ]);
   }
 
-  private async write(event: ReturnType<CallRecord['finish']>): Promise<void> {
-    if (event) await this.ledger.record(event);
-  }
-
-  private resolve(model: string): {
-    provider: ChatProvider;
-    upstreamModel: string;
-  } {
+  private catalogEntry(model: string) {
     const entry = this.config.models[model];
     if (!entry) {
       throw new GatewayError(
@@ -195,6 +277,14 @@ export class GatewayService {
         'model_not_found',
       );
     }
+    return entry;
+  }
+
+  private resolve(model: string): {
+    provider: ChatProvider;
+    upstreamModel: string;
+  } {
+    const entry = this.catalogEntry(model);
     const provider = this.providers.get(entry.provider);
     if (!provider) {
       throw new GatewayError(
@@ -236,19 +326,22 @@ function usageChunk(model: string, usage: Usage): ChatCompletionChunk {
   };
 }
 
-function failure(error: GatewayError, clientSignal: AbortSignal) {
-  if (clientSignal.aborted)
+const PROVIDER_FAILURES = new Set([
+  'upstream_error',
+  'upstream_timeout',
+  'upstream_rejected',
+]);
+
+function failure(error: GatewayError, clientSignal: AbortSignal): Outcome {
+  if (clientSignal.aborted) {
     return {
-      status: 'client_closed' as const,
+      status: 'client_closed',
       httpStatus: 499,
       errorCode: 'client_closed',
     };
-  const refused =
-    error.code !== 'upstream_error' &&
-    error.code !== 'upstream_timeout' &&
-    error.code !== 'upstream_rejected';
+  }
   return {
-    status: refused ? ('rejected' as const) : ('error' as const),
+    status: PROVIDER_FAILURES.has(error.code ?? '') ? 'error' : 'rejected',
     httpStatus: error.status,
     errorCode: error.code,
   };

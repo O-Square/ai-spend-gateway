@@ -22,6 +22,13 @@
       "when": 1797854451374,
       "tag": "0002_cost-per-call",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797854660301,
+      "tag": "0003_budgets",
+      "breakpoints": true
     }
   ]
 }

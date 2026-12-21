@@ -36,6 +36,10 @@ export const envSchema = z.object({
   // How long one attempt at a provider may take before it counts as failed.
   PROVIDER_TIMEOUT_MS: z.coerce.number().int().min(100).default(60_000),
 
+  // Budget alerts are POSTed here as JSON with a `text` field (Slack- and
+  // Teams-compatible). Unset: alerts only go to the log.
+  ALERT_WEBHOOK_URL: z.url().optional(),
+
   OPENAI_API_KEY: optionalSecret,
   OPENAI_BASE_URL: z.url().default('https://api.openai.com/v1'),
   ANTHROPIC_API_KEY: optionalSecret,

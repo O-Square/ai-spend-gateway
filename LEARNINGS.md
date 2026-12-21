@@ -39,6 +39,16 @@ A few lines per step: what you expected, what actually happened, what you would 
 
 ## Step 4: Budgets per team
 
+- The cost of a call is known only after it, but the budget has to act before. The answer is two phases: reserve the worst case (estimated input plus the full output limit) before the call, swap it for the real cost after. That is also why the per-request output limit matters to budgets: without it the worst case is unbounded.
+- First sketch was "read spent, compare, call, add cost". Two replicas reading at the same time both see 90% and both go. The fix is not a lock: one `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` adds this call's reservation and returns the total with everyone else's in it. Decide on what the statement returned, never on what you read before it.
+- The burst test makes it concrete: ten parallel calls, a budget that fits four worst cases, and at most four go through. Without reservations, all ten did.
+- Alerts that fire "once" need the same trick. `UPDATE ... SET alerted_at = now() WHERE alerted_at IS NULL RETURNING` returns a row to exactly one caller.
+- A 429 for "budget used up" gets retried by OpenAI's SDKs, which is pointless and noisy. They honour `x-should-retry: false`.
+- Downgrading at the cap keeps work flowing, which is what the blog promises ("a cap is a decision, not a punishment"), but with no ceiling a loop on the cheap model is still unbounded. `hardCapAt` (120%) is where even that stops.
+- My own test arithmetic was wrong once: I forgot the call after the cap runs on the *cheaper* model, so the same token count costs a quarter as much. The ledger showed it immediately, because it stores both the requested and the served model.
+- Clamping the output limit has to keep the field the app used. OpenAI's newer models only accept `max_completion_tokens`, Mistral only knows `max_tokens`; the gateway sets the new name and the Mistral adapter renames it.
+- The counters are a cache of the ledger, not a second source of truth. If they ever drift (a process died mid-call and left a reservation), they can be rebuilt from `usage_events`.
+
 ## Step 5: Routing by task type
 
 ## Step 6: Fallback, retries and a circuit breaker

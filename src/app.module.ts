@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AuthGuard } from './auth/auth.guard.js';
+import { BudgetsModule } from './budgets/budgets.module.js';
 import { OpenAIErrorFilter } from './common/openai-error.filter.js';
 import { ConfigModule } from './config/config.module.js';
 import type { Env } from './config/env.js';
@@ -42,6 +43,7 @@ export class AppModule {
         ProvidersModule.forRoot(providers),
         PricingModule.forRoot(prices),
         LedgerModule,
+        BudgetsModule,
         GatewayModule,
       ],
       controllers: [HealthController],

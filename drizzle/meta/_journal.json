@@ -15,6 +15,13 @@
       "when": 1797853822401,
       "tag": "0001_ledger-append-only",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797854451374,
+      "tag": "0002_cost-per-call",
+      "breakpoints": true
     }
   ]
 }

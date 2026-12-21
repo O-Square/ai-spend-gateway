@@ -5,6 +5,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { InjectGatewayConfig } from '../config/config.module.js';
 import type { GatewayConfig } from '../config/gateway-config.js';
 import { type ChatRequest, chatRequestSchema } from '../openai/chat-schema.js';
+import { formatUsd } from '../pricing/cost.js';
 import { parseTags } from '../tags/tags.js';
 import { GatewayService } from './gateway.service.js';
 import { SseWriter } from './sse-writer.js';
@@ -49,7 +50,12 @@ export class ChatController {
       await this.gateway.stream(ctx, body, new SseWriter(res));
       return;
     }
-    res.json(await this.gateway.complete(ctx, body));
+    const { completion, costNanos } = await this.gateway.complete(ctx, body);
+    // What this call cost, for apps that want to show or log it. Streams
+    // can't carry it: their headers leave before the tokens are counted.
+    if (costNanos !== null)
+      res.setHeader('x-gateway-cost-usd', formatUsd(costNanos, 9));
+    res.json(completion);
   }
 }
 

@@ -1,8 +1,10 @@
 import type { NewUsageEvent } from '../db/schema.js';
+import type { Priced } from '../pricing/pricing.service.js';
 import { type Usage, ZERO_USAGE } from '../providers/provider.js';
 import type { Tags } from '../tags/tags.js';
 
 export type CallStatus = NewUsageEvent['status'];
+export type PriceFn = (model: string, usage: Usage) => Priced | undefined;
 
 /**
  * Collects what happened to one request while it runs, then becomes one
@@ -21,6 +23,7 @@ export class CallRecord {
     readonly tags: Tags,
     readonly requestedModel: string,
     readonly streamed: boolean,
+    private readonly price: PriceFn,
   ) {}
 
   servedBy(provider: string, model: string): void {
@@ -39,6 +42,9 @@ export class CallRecord {
     if (this.finished) return undefined;
     this.finished = true;
     const usage = outcome.usage ?? ZERO_USAGE;
+    // A call that reached a provider is priced, even at zero tokens, so the
+    // report can tell "cost nothing" from "never priced".
+    const priced = this.model ? this.price(this.model, usage) : undefined;
     return {
       requestId: this.requestId,
       tenantId: this.tenantId,
@@ -58,6 +64,8 @@ export class CallRecord {
       cacheWriteTokens: usage.cacheWriteTokens,
       outputTokens: usage.outputTokens,
       tokensEstimated: outcome.tokensEstimated ?? false,
+      costNanos: priced?.costNanos ?? null,
+      priceVersion: priced?.priceVersion ?? null,
     };
   }
 }

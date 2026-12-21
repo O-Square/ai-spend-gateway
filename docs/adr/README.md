@@ -27,3 +27,4 @@ What gets easier, what gets harder, what to watch.
 - [0003. Raw HTTP adapters instead of provider SDKs](0003-raw-http-adapters-instead-of-provider-sdks.md)
 - [0004. Drizzle on Postgres, with PGlite in tests](0004-drizzle-with-pglite-in-tests.md)
 - [0005. An append-only usage ledger without prompt text](0005-an-append-only-usage-ledger.md)
+- [0006. Prices in one dated file, costs in nano-dollars](0006-prices-in-one-dated-file-costs-in-nano-dollars.md)

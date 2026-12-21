@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   index,
   integer,
@@ -11,7 +12,8 @@ import {
 /**
  * The usage ledger: one row per request that reached the gateway, written
  * once and never changed. It holds who asked (tenant and tags), what served
- * it, how it went and how many tokens it used. No prompt or answer text.
+ * it, how it went, how many tokens it used and what that cost. No prompt or
+ * answer text.
  *
  * Append-only is enforced by the database (a trigger in the migrations), not
  * by good intentions: a ledger you can edit is not a ledger.
@@ -53,6 +55,12 @@ export const usageEvents = pgTable(
     cacheWriteTokens: integer('cache_write_tokens').notNull().default(0),
     outputTokens: integer('output_tokens').notNull().default(0),
     tokensEstimated: boolean('tokens_estimated').notNull().default(false),
+
+    // What it cost, in nano-dollars (1e-9 USD), and which price table said
+    // so. The tokens stay next to it, so any month can be recomputed with
+    // another table. Null only when nothing was called.
+    costNanos: bigint('cost_nanos', { mode: 'number' }),
+    priceVersion: text('price_version'),
   },
   (t) => [
     // Reports read one tenant's month at a time.

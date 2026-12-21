@@ -1,6 +1,7 @@
 import type { NewUsageEvent } from '../db/schema.js';
 import type { Priced } from '../pricing/pricing.service.js';
 import { type Usage, ZERO_USAGE } from '../providers/provider.js';
+import type { Task } from '../config/gateway-config.js';
 import type { Tags } from '../tags/tags.js';
 
 export type CallStatus = NewUsageEvent['status'];
@@ -18,6 +19,8 @@ export class CallRecord {
   private finished = false;
   /** Set when a budget cap sent this call to a cheaper model. */
   downgraded = false;
+  /** The task routing used, for `auto` calls. */
+  task: Task | null = null;
 
   constructor(
     readonly requestId: string,
@@ -69,6 +72,7 @@ export class CallRecord {
       costNanos: priced?.costNanos ?? null,
       priceVersion: priced?.priceVersion ?? null,
       downgraded: this.downgraded,
+      task: this.task,
     };
   }
 }

@@ -20,6 +20,7 @@ import {
 } from '../providers/provider.js';
 import { ProviderRegistry } from '../providers/provider-registry.js';
 import { estimateInputTokens, estimateTokens } from '../providers/tokens.js';
+import { downgrade, type Route, route } from '../routing/route.js';
 import type { Tags } from '../tags/tags.js';
 import { CallRecord, type CallStatus } from './call-record.js';
 import type { SseWriter } from './sse-writer.js';
@@ -28,6 +29,8 @@ export interface CallContext {
   requestId: string;
   tenantId: string;
   tags: Tags;
+  /** X-Gateway-Task, for `auto` calls. */
+  taskHeader?: string;
   /** Aborts when the client disconnects. */
   signal: AbortSignal;
 }
@@ -39,6 +42,8 @@ interface PreparedCall {
   upstreamModel: string;
   /** The catalog model that will serve it (after a downgrade, the cheaper one). */
   model: string;
+  /** Where routing sent it: the primary and its fallbacks. */
+  route: Route;
   /** The request as it will leave: limits applied. */
   request: ChatRequest;
   reservation: Reservation;
@@ -198,7 +203,11 @@ export class GatewayService {
       'x-gateway-request-id': ctx.requestId,
     };
     try {
-      this.catalogEntry(original.model);
+      let where = route(this.config, {
+        model: original.model,
+        taskHeader: ctx.taskHeader,
+        feature: ctx.tags.feature,
+      });
       const tenant = this.config.tenants[ctx.tenantId]!;
       const { request, maxOutputTokens, inputTokens } = applyLimits(
         original,
@@ -208,7 +217,8 @@ export class GatewayService {
       const budget = await this.budgets.check({
         tenantId: ctx.tenantId,
         tags: ctx.tags,
-        model: original.model,
+        // Budgets are checked on the price of the model routing picked.
+        model: where.candidates[0]!,
         inputTokens,
         maxOutputTokens,
       });
@@ -222,11 +232,17 @@ export class GatewayService {
           { 'x-should-retry': 'false' },
         );
       }
-      const model = budget.model;
-      if (model !== original.model) {
-        record.downgraded = true;
-        headers['x-gateway-downgraded-from'] = original.model;
+      if (budget.action === 'downgrade') {
+        const cheaper = downgrade(this.config, where);
+        if (cheaper !== where) {
+          record.downgraded = true;
+          headers['x-gateway-downgraded-from'] = where.candidates[0]!;
+          where = cheaper;
+        }
       }
+      const model = where.candidates[0]!;
+      record.task = where.task;
+      if (where.task) headers['x-gateway-task'] = where.task;
       headers['x-gateway-model'] = model;
 
       const { provider, upstreamModel } = this.resolve(model);
@@ -236,6 +252,7 @@ export class GatewayService {
         provider,
         upstreamModel,
         model,
+        route: where,
         request,
         reservation: budget.reservation,
         headers,

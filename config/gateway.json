@@ -6,22 +6,31 @@
         "3a63c8009d4dc1d1164dcbfce90c219faf13b98601e6475972e4ddb4291e6b7f"
       ],
       "teams": ["support", "marketing", "ops"],
-      "limits": { "maxOutputTokens": 2000, "maxInputTokens": 50000 },
+      "limits": {
+        "maxOutputTokens": 2000,
+        "maxInputTokens": 50000
+      },
       "budgets": [
         {
-          "scope": { "team": "support" },
+          "scope": {
+            "team": "support"
+          },
           "monthlyUsd": 200,
           "onCap": "downgrade",
           "owner": "support-lead"
         },
         {
-          "scope": { "team": "marketing" },
+          "scope": {
+            "team": "marketing"
+          },
           "monthlyUsd": 50,
           "onCap": "reject",
           "owner": "marketing-lead"
         },
         {
-          "scope": { "feature": "reply-drafts" },
+          "scope": {
+            "feature": "reply-drafts"
+          },
           "monthlyUsd": 120,
           "alertAt": 0.75,
           "owner": "product-lead"
@@ -30,8 +39,39 @@
     }
   },
   "models": {
-    "fake-small": { "provider": "fake" },
-    "fake-mid": { "provider": "fake", "downgradeTo": "fake-small" },
-    "fake-large": { "provider": "fake", "downgradeTo": "fake-mid" }
+    "fake-small": {
+      "provider": "fake"
+    },
+    "fake-mid": {
+      "provider": "fake",
+      "downgradeTo": "fake-small",
+      "fallbacks": ["backup-mid"]
+    },
+    "fake-large": {
+      "provider": "fake",
+      "downgradeTo": "fake-mid",
+      "fallbacks": ["backup-large"]
+    },
+    "backup-mid": {
+      "provider": "fake-backup",
+      "upstreamModel": "fake-mid"
+    },
+    "backup-large": {
+      "provider": "fake-backup",
+      "upstreamModel": "fake-large"
+    }
+  },
+  "routing": {
+    "defaultTask": "standard",
+    "tasks": {
+      "simple": ["fake-small"],
+      "standard": ["fake-mid", "backup-mid"],
+      "hard": ["fake-large", "backup-large"]
+    },
+    "taskByFeature": {
+      "ticket-tags": "simple",
+      "reply-drafts": "standard",
+      "contract-review": "hard"
+    }
   }
 }

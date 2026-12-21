@@ -29,3 +29,4 @@ What gets easier, what gets harder, what to watch.
 - [0005. An append-only usage ledger without prompt text](0005-an-append-only-usage-ledger.md)
 - [0006. Prices in one dated file, costs in nano-dollars](0006-prices-in-one-dated-file-costs-in-nano-dollars.md)
 - [0007. Budgets: reserve the worst case before, settle the real cost after](0007-budgets-reserve-before-settle-after.md)
+- [0008. Routing by task type, as policy in the config file](0008-routing-by-task-as-policy.md)

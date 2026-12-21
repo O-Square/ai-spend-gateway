@@ -44,7 +44,14 @@ export class ChatController {
     res.on('close', () => {
       if (!res.writableFinished) hangUp.abort(new Error('client disconnected'));
     });
-    const ctx = { requestId, tenantId, tags, signal: hangUp.signal };
+    const task = req.headers['x-gateway-task'];
+    const ctx = {
+      requestId,
+      tenantId,
+      tags,
+      taskHeader: Array.isArray(task) ? task[0] : task,
+      signal: hangUp.signal,
+    };
 
     if (body.stream) {
       await this.gateway.stream(ctx, body, new SseWriter(res));

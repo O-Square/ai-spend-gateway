@@ -32,6 +32,9 @@ const modelSchema = z.strictObject({
   // The name the provider knows. Defaults to the catalog key. For Azure this
   // is your deployment name.
   upstreamModel: z.string().min(1).optional(),
+  // Which price in config/prices.json applies, under this provider. Defaults
+  // to the upstream name. Needed for Azure, whose deployment names are yours.
+  priceAs: z.string().min(1).optional(),
 });
 
 const tenantSchema = z.strictObject({

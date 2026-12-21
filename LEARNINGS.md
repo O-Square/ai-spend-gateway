@@ -28,6 +28,15 @@ A few lines per step: what you expected, what actually happened, what you would 
 
 ## Step 3: Prices and cost per call
 
+- A price "per million tokens in dollars" is the same number as "per token in micro-dollars". So price × 1,000 is nano-dollars per token, and the whole cost function is four multiplications and one `Math.round`.
+- Expected micro-dollars to be precise enough. They aren't: 37 tokens in and 12 out on a $0.10/$0.50 model is 9.7 µ$, and rounding every such call is a few percent off on the cheap calls routing will send most traffic to. Nano-dollars in a `bigint` keep the error under half a nano-dollar per call and still hold millions of dollars.
+- Round once, at the end. Rounding each token kind separately adds the errors up; a test pins it (3 tokens at $0.0375/M is 113 nanos, not 114).
+- Four token kinds, four rates. Cache reads are a tenth of the input price or less; Anthropic's cache *writes* cost 1.25× input. A cost function that only knows "input" and "output" over-bills cached traffic and under-bills cache writes.
+- The ledger keeps the tokens *and* the cost *and* the price version. The cost is what the gateway believed that day; the tokens let you recompute the month when the invoice disagrees.
+- Refusing to boot with an unpriced model felt strict until I wrote the budget step on paper: a model with no price is spend the budget can't see.
+- Azure deployment names are yours ("support-bot-prod"), so the catalog says which price applies with `priceAs`.
+- Prices change: the file carries a version and a `checked` date per provider, and the prices in it are the ones the providers' pages listed that day.
+
 ## Step 4: Budgets per team
 
 ## Step 5: Routing by task type

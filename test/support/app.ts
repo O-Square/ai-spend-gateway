@@ -22,6 +22,8 @@ import {
   parseGatewayConfig,
 } from '../../src/config/gateway-config.js';
 import { hashApiKey } from '../../src/auth/api-keys.js';
+import { loadPriceTable, type PriceTable } from '../../src/pricing/prices.js';
+import { checkPolicy } from '../../src/config/policy.js';
 import { FakeProvider } from '../../src/providers/fake.provider.js';
 import { ProviderRegistry } from '../../src/providers/provider-registry.js';
 
@@ -74,7 +76,11 @@ export interface TestApp {
  * controls. Nothing here reaches a real provider.
  */
 export async function startTestApp(
-  options: { config?: GatewayConfig; env?: Record<string, string> } = {},
+  options: {
+    config?: GatewayConfig;
+    prices?: PriceTable;
+    env?: Record<string, string>;
+  } = {},
 ): Promise<TestApp> {
   const env = parseEnv({
     NODE_ENV: 'test',
@@ -83,6 +89,10 @@ export async function startTestApp(
     DATABASE_URL: 'postgres://unused@localhost/unused',
     ...options.env,
   });
+  const config = options.config ?? baseConfig();
+  const prices = options.prices ?? loadPriceTable('config/prices.json');
+  // The same cross-checks main.ts runs: a test can't boot what prod can't.
+  checkPolicy({ config, prices });
   const { db, client } = await testDatabase();
   const fake = new FakeProvider('fake');
   const backup = new FakeProvider('fake-backup');
@@ -90,7 +100,8 @@ export async function startTestApp(
   const app = await NestFactory.create<NestExpressApplication>(
     AppModule.forRoot({
       env,
-      config: options.config ?? baseConfig(),
+      config,
+      prices,
       providers,
       db,
     }),

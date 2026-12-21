@@ -3,6 +3,7 @@ import { InjectEnv, InjectGatewayConfig } from '../config/config.module.js';
 import type { Env } from '../config/env.js';
 import type { GatewayConfig } from '../config/gateway-config.js';
 import { LedgerService } from '../ledger/ledger.service.js';
+import { PricingService } from '../pricing/pricing.service.js';
 import type {
   ChatCompletion,
   ChatCompletionChunk,
@@ -40,12 +41,13 @@ export class GatewayService {
     @InjectGatewayConfig() private readonly config: GatewayConfig,
     @Inject(ProviderRegistry) private readonly providers: ProviderRegistry,
     @Inject(LedgerService) private readonly ledger: LedgerService,
+    @Inject(PricingService) private readonly pricing: PricingService,
   ) {}
 
   async complete(
     ctx: CallContext,
     request: ChatRequest,
-  ): Promise<ChatCompletion> {
+  ): Promise<{ completion: ChatCompletion; costNanos: number | null }> {
     const record = this.newRecord(ctx, request, false);
     try {
       const { provider, upstreamModel } = this.resolve(request.model);
@@ -56,8 +58,12 @@ export class GatewayService {
         request,
         signal,
       });
-      await this.write(record.finish({ status: 'ok', httpStatus: 200, usage }));
-      return { ...completion, model: request.model };
+      const row = record.finish({ status: 'ok', httpStatus: 200, usage });
+      await this.write(row);
+      return {
+        completion: { ...completion, model: request.model },
+        costNanos: row?.costNanos ?? null,
+      };
     } catch (error) {
       const clientError = toClientError(error, ctx.signal);
       await this.write(record.finish(failure(clientError, ctx.signal)));
@@ -161,6 +167,7 @@ export class GatewayService {
       ctx.tags,
       request.model,
       streamed,
+      (model, usage) => this.pricing.cost(model, usage),
     );
   }
 

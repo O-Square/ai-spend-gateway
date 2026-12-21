@@ -1,0 +1,87 @@
+{
+  "version": "2026-12-21",
+  "currency": "USD",
+  "unit": "USD per 1 million tokens",
+  "notes": "Standard tier, short-context list prices, checked on the date per provider. Prices change: update this file, bump the version, and recompute reports from the ledger's token counts. Batch, priority and long-context (>272K input tokens on some OpenAI models) prices are not modelled.",
+  "providers": {
+    "fake": {
+      "source": "Made-up prices for the fake provider, shaped like small, mid and large real models so demos show realistic numbers.",
+      "checked": "2026-12-21",
+      "models": {
+        "fake-small": { "input": 0.1, "cachedInput": 0.01, "output": 0.5 },
+        "fake-mid": { "input": 1, "cachedInput": 0.1, "output": 5 },
+        "fake-large": { "input": 4, "cachedInput": 0.4, "output": 20 }
+      }
+    },
+    "fake-backup": {
+      "source": "Same made-up prices as the fake provider.",
+      "checked": "2026-12-21",
+      "models": {
+        "fake-small": { "input": 0.1, "cachedInput": 0.01, "output": 0.5 },
+        "fake-mid": { "input": 1, "cachedInput": 0.1, "output": 5 },
+        "fake-large": { "input": 4, "cachedInput": 0.4, "output": 20 }
+      }
+    },
+    "openai": {
+      "source": "https://developers.openai.com/api/docs/pricing",
+      "checked": "2026-12-21",
+      "models": {
+        "gpt-6.3-astra": { "input": 8, "cachedInput": 0.4, "output": 40 },
+        "gpt-6.2-sol": { "input": 2, "cachedInput": 0.1, "output": 10 },
+        "gpt-6.1-terra": { "input": 1, "cachedInput": 0.05, "output": 5 },
+        "gpt-6-luna": { "input": 0.1, "cachedInput": 0.01, "output": 0.5 },
+        "gpt-5.4-mini": { "input": 0.75, "cachedInput": 0.075, "output": 4.5 },
+        "gpt-5.4-nano": { "input": 0.2, "cachedInput": 0.02, "output": 1.25 },
+        "gpt-4.1-mini": { "input": 0.4, "cachedInput": 0.1, "output": 1.6 },
+        "gpt-4o-mini": { "input": 0.15, "cachedInput": 0.075, "output": 0.6 }
+      }
+    },
+    "azure": {
+      "source": "https://azure.microsoft.com/en-us/pricing/details/cognitive-services/openai-service/",
+      "checked": "2026-12-21",
+      "note": "Azure prices depend on region and deployment type (global, data zone, regional). These mirror OpenAI's list prices for global deployments; check yours. Catalog entries point here with priceAs, since deployment names are yours.",
+      "models": {
+        "gpt-6.2-sol": { "input": 2, "cachedInput": 0.1, "output": 10 },
+        "gpt-6.1-terra": { "input": 1, "cachedInput": 0.05, "output": 5 },
+        "gpt-6-luna": { "input": 0.1, "cachedInput": 0.01, "output": 0.5 }
+      }
+    },
+    "anthropic": {
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "checked": "2026-12-21",
+      "note": "Cache writes are priced for the 5-minute cache (1.25x input). Claude Haiku 5.5 prices are for prompts up to 100K tokens.",
+      "models": {
+        "claude-opus-5-5": {
+          "input": 4,
+          "cachedInput": 0.2,
+          "cacheWrite": 5,
+          "output": 20
+        },
+        "claude-sonnet-5-5": {
+          "input": 2,
+          "cachedInput": 0.1,
+          "cacheWrite": 2.5,
+          "output": 10
+        },
+        "claude-haiku-5-5": {
+          "input": 0.1,
+          "cachedInput": 0.01,
+          "cacheWrite": 0.125,
+          "output": 0.5
+        }
+      }
+    },
+    "mistral": {
+      "source": "https://docs.mistral.ai/inference/pricing",
+      "checked": "2026-12-21",
+      "models": {
+        "mistral-small-latest": { "input": 0.15, "output": 0.6 },
+        "mistral-large-latest": {
+          "input": 0.7,
+          "cachedInput": 0.07,
+          "output": 2.1
+        }
+      }
+    }
+  }
+}

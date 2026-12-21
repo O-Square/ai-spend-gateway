@@ -28,6 +28,8 @@ export const envSchema = z.object({
 
   // The policy file: tenants, models, routing, budgets. See docs/configuration.md.
   GATEWAY_CONFIG: z.string().min(1).default('config/gateway.json'),
+  // The dated price table (docs/pricing.md).
+  PRICES_FILE: z.string().min(1).default('config/prices.json'),
   // Largest request body accepted. Chat requests carry whole conversations,
   // so the framework default (100 kB) is too small.
   MAX_BODY_BYTES: z.coerce.number().int().min(1_024).default(5_000_000),

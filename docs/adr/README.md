@@ -33,3 +33,4 @@ What gets easier, what gets harder, what to watch.
 - [0009. Retries, a retry budget and a circuit breaker per provider](0009-retries-a-retry-budget-and-a-breaker-per-provider.md)
 - [0010. Reversible masking in the gateway, as a second line of defence](0010-reversible-masking-in-the-gateway.md)
 - [0011. A pass bar decides model switches](0011-a-pass-bar-decides-model-switches.md)
+- [0012. PGlite for local trials, Postgres for everything else](0012-pglite-for-local-trials.md)

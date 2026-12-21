@@ -11,6 +11,9 @@ coverage/
 .env.*
 !.env.example
 
+# Local PGlite data (DATABASE_URL=pglite://./.data)
+.data/
+
 # Logs
 *.log
 

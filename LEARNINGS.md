@@ -94,3 +94,12 @@ A few lines per step: what you expected, what actually happened, what you would 
 - "Matches the providers' usage pages within 2%" can only be checked against real traffic. The ledger's per-model token totals are the numbers to hold next to each provider's usage page; `tokens_estimated` counts how many calls carry estimates.
 
 ## Step 9: Quality check before a model switch
+
+- The newsletter line writes itself: "we moved a task to a smaller model and the bill dropped; here's the test that made it safe". The test is twenty cases and three rules.
+- Choosing the pass bar was the real decision. A single threshold ("90% pass") misses a regression against a strong current model and hides one catastrophic case among nineteen good ones. So: a floor (90%), a tolerated drop against the current model (5 points, one case in twenty), and critical cases that must pass. All three, or no switch.
+- Cost stays out of the rule. "5% worse but 75% cheaper" is a trade a person makes with the report in hand; the bar only says whether the switch is safe.
+- Pass or fail per case is the blog's advice and it holds up: `missing "4471"` is a fact anyone can check, a score of 7/10 is a mood.
+- The runner calls the gateway, not the provider. The eval then sees the same masking, limits and routing as production, and its cost is in the ledger under `feature: eval:support-replies`. Evals cost money too.
+- The fake models answer in 12, 40 and unlimited words, and the dataset puts the order number past word 11 in most cases. That makes the check deterministic: large → mid is approved (100% both, 75% cheaper), large → small refused (25%). With real models the same cases mean what they say: does the draft repeat the order number and product, and does it avoid promising a refund.
+- `pnpm eval:compare` exits non-zero when the switch is unsafe, so a pull request that changes `routing.tasks` can be gated on it in CI.
+- I first computed "switch or not" by looking at the reason strings. Brittle; the flag now comes straight from "no rule failed".

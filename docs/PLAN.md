@@ -1,6 +1,6 @@
 # Plan: ai-spend-gateway
 
-**Current step:** 9. Quality check before a model switch
+**Current step:** Launch. All nine steps are built; what's left is in the checklists below.
 
 Playbook repo 10 · Phase 2 · Main thing you learn: running AI traffic with cost, limits and routing under control
 

@@ -24,7 +24,8 @@
     "test:watch": "vitest --project unit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "nest build && node --env-file-if-exists=.env dist/migrate.js",
-    "report": "node --env-file-if-exists=.env dist/cli/report.js"
+    "report": "node --env-file-if-exists=.env dist/cli/report.js",
+    "eval:compare": "node dist/cli/eval-compare.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.3",
